@@ -91,13 +91,14 @@ static void sram_io(u16 wr){                    /* 0 read into HST (defaults if 
 /* the GAMEPLAY RULES / FRIENDLY FIRE settings in battery RAM: save-RAM bytes $100-$102 ($200201 ...): 'O', the value, the value ^ $A5 */
 static void opt_io(u16 wr){
   u16 v;
-  if (wr) { v = V16(0xFF00C8) & 1; if (V16(0xFF414A)) v |= 2; V8(SRB) = 'O'; V8(SRB + 1) = (u8)v; V8(SRB + 2) = (u8)(v ^ 0xA5); sram_rw(0x100, 3, 1); }   /* bit 1: FRIENDLY FIRE off */
+  if (wr) { v = V16(0xFF00C8) & 1; if (V16(0xFF414A)) v |= 2; if (V16(WCVOFF)) v |= 4; V8(SRB) = 'O'; V8(SRB + 1) = (u8)v; V8(SRB + 2) = (u8)(v ^ 0xA5); sram_rw(0x100, 3, 1); }   /* bit 1: FRIENDLY FIRE off, bit 2: WEAPON CHANGE VOICE off (191) */
   else {
     sram_rw(0x100, 3, 0);
     v = 0;
-    if (V8(SRB) == 'O') { u16 a = V8(SRB + 1), b = V8(SRB + 2); if ((a ^ 0xA5) == b) v = a & 3; }
+    if (V8(SRB) == 'O') { u16 a = V8(SRB + 1), b = V8(SRB + 2); if ((a ^ 0xA5) == b) v = a & 7; }
     V16(0xFF00C8) = v & 1;
     V16(0xFF414A) = 0; if (v & 2) V16(0xFF414A) = 1;
+    V16(WCVOFF) = 0; if (v & 4) V16(WCVOFF) = 1;
   }
 }
 
@@ -270,6 +271,8 @@ static const u8 MS_RGS[] = "GAMEPLAY RULES: APPLE IIGS";
 static const u8 MS_CLR[] = "CLEAR HIGH SCORES";
 static const u8 MS_FF1[] = "FRIENDLY FIRE: ON";
 static const u8 MS_FF0[] = "FRIENDLY FIRE: OFF";
+static const u8 MS_WV1[] = "WEAPON CHANGE VOICE: ON";
+static const u8 MS_WV0[] = "WEAPON CHANGE VOICE: OFF";
 static const u8 MS_BACK[] = "BACK";
 static const u8 MS_H1[] = "LEFT-RIGHT TO CHANGE. B TO GO BACK.";
 /* the hint of GAMEPLAY RULES: one rule a line, in the tiny font (mn_tiny) */
@@ -498,7 +501,7 @@ static u16 dr_pick(u32 a, u16 y, const char *lab, u16 sel){                     
   if (V16(0xFFE040)) { t = st_num(t, V16(0xFFE042) + 1); t = st_cat(t, " OF "); st_num(t, V16(0xFFE040)); } else st_cat(t, "NONE");
   return mn_big(a, y, (const u8*)(ST_TX + 96), sel);
 }
-static u16 mn_count(void){ if (V16(MN_S) == 1) return 7; if (V16(MN_S) == 2) return 8; if (V16(MN_S) == 3) return 8; if (V16(SV_OK)) return 4; return 3; }
+static u16 mn_count(void){ if (V16(MN_S) == 1) return 8; if (V16(MN_S) == 2) return 8; if (V16(MN_S) == 3) return 8; if (V16(SV_OK)) return 4; return 3; }
 static u16 mn_id(u16 i){                              /* main menu line i: 0 single, 1 dual, 2 resume, 3 options */
   if (i < 2) return i;
   if (V16(SV_OK)) { if (i == 2) return 2; }
@@ -544,23 +547,24 @@ static void mn_send(void){
     n += mn_small(a + n + n, 186, MS_LOG);              /* shows that this ROM keeps the log */
 #endif
   } else if (V16(MN_S) == 1) {                          /* OPTIONS */
-    u16 s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, s5 = 0, s6 = 0;   /* six digits */
-    if (i == 0) s0 = 1; else if (i == 1) s1 = 1; else if (i == 2) s2 = 1; else if (i == 3) s3 = 1; else if (i == 4) s4 = 1; else if (i == 5) s5 = 1; else s6 = 1;
-    n += mn_big(a + n + n, 36, MS_OPT, 0);
-    n += mn_big(a + n + n, 52, MS_A1, s0);
-    n += mn_big(a + n + n, 64, MS_A2, s1);
-    if (V16(0xFF414A)) n += mn_big(a + n + n, 76, MS_FF0, s2); else n += mn_big(a + n + n, 76, MS_FF1, s2);
-    if (V16(0xFF00C8)) n += mn_big(a + n + n, 88, MS_RGS, s3); else n += mn_big(a + n + n, 88, MS_R32, s3);
+    u16 s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, s5 = 0, s6 = 0, s7 = 0;   /* six digits */
+    if (i == 0) s0 = 1; else if (i == 1) s1 = 1; else if (i == 2) s2 = 1; else if (i == 3) s3 = 1; else if (i == 4) s4 = 1; else if (i == 5) s5 = 1; else if (i == 6) s6 = 1; else s7 = 1;
+    n += mn_big(a + n + n, 32, MS_OPT, 0);
+    n += mn_big(a + n + n, 48, MS_A1, s0);
+    n += mn_big(a + n + n, 60, MS_A2, s1);
+    if (V16(0xFF414A)) n += mn_big(a + n + n, 72, MS_FF0, s2); else n += mn_big(a + n + n, 72, MS_FF1, s2);
+    if (V16(WCVOFF)) n += mn_big(a + n + n, 84, MS_WV0, s3); else n += mn_big(a + n + n, 84, MS_WV1, s3);
+    if (V16(0xFF00C8)) n += mn_big(a + n + n, 96, MS_RGS, s4); else n += mn_big(a + n + n, 96, MS_R32, s4);
     { u32 t = st_cat(ST_TX + 96, "SOUND TEST: "); u16 v = V16(ST_N);
       u16 h = 0, d = 0; while (v >= 100) { v -= 100; h++; } while (v >= 10) { v -= 10; d++; }
       V8(t) = (u8)('0' + h); V8(t + 1) = (u8)('0' + d); V8(t + 2) = (u8)('0' + v); V8(t + 3) = 0;
-      n += mn_big(a + n + n, 100, (const u8*)(ST_TX + 96), s4); }
-    n += mn_big(a + n + n, 112, MS_CLR, s5);
-    n += mn_big(a + n + n, 124, MS_BACK, s6);
-    if (i == 3) { const u8 *const *q = MS_RS; if (V16(0xFF00C8)) q = MS_RA;
+      n += mn_big(a + n + n, 108, (const u8*)(ST_TX + 96), s5); }
+    n += mn_big(a + n + n, 120, MS_CLR, s6);
+    n += mn_big(a + n + n, 132, MS_BACK, s7);
+    if (i == 4) { const u8 *const *q = MS_RS; if (V16(0xFF00C8)) q = MS_RA;
       for (k = 0; q[k]; k++) n += mn_tiny(a + n + n, 149 + 8 * k, q[k]); }   /* below the picture's horizon (line 144) */
-    if (i == 4) { st_text(); n += mn_small(a + n + n, 150, (const u8*)ST_TX); n += mn_small(a + n + n, 160, (const u8*)(ST_TX + 48)); }
-    if (i == 5) { if (V16(MN_CLR)) n += mn_small(a + n + n, 154, MS_C1); else n += mn_small(a + n + n, 154, MS_C0); }
+    if (i == 5) { st_text(); n += mn_small(a + n + n, 150, (const u8*)ST_TX); n += mn_small(a + n + n, 160, (const u8*)(ST_TX + 48)); }
+    if (i == 6) { if (V16(MN_CLR)) n += mn_small(a + n + n, 154, MS_C1); else n += mn_small(a + n + n, 154, MS_C0); }
   } else if (V16(MN_S) == 2) {                          /* AGENT n CONTROLS */
     u32 c = CTLC;
     u16 s0 = 0;
@@ -678,8 +682,9 @@ static void mn_frame(void){                           /* GMODE 6 */
   } else if (V16(MN_S) == 1) {
     if (i < 2) { if (ed & 0xC0) { V16(MN_A) = i; mn_page(2, 0); } }                       /* AGENT 1 / 2 CONTROLS */
     else if (i == 2) { if (ed & 0xCC) { V16(0xFF414A) = V16(0xFF414A) ^ 1; ch = 1; } }    /* FRIENDLY FIRE */
-    else if (i == 3) { if (ed & 0xCC) { V16(0xFF00C8) = V16(0xFF00C8) ^ 1; ch = 1; } }    /* GAMEPLAY RULES */
-    else if (i == 4) {                                                                  /* SOUND TEST: LEFT / RIGHT (repeat when held), A, START plays */
+    else if (i == 3) { if (ed & 0xCC) { V16(WCVOFF) = V16(WCVOFF) ^ 1; ch = 1; } }        /* WEAPON CHANGE VOICE */
+    else if (i == 4) { if (ed & 0xCC) { V16(0xFF00C8) = V16(0xFF00C8) ^ 1; ch = 1; } }    /* GAMEPLAY RULES */
+    else if (i == 5) {                                                                  /* SOUND TEST: LEFT / RIGHT (repeat when held), A, START plays */
       u16 step = 0, rp = V16(MN_RP);
       if (pad & 0x0C) { rp++; if (rp == 1) step = 1; if (rp >= 24) { rp = 18; step = 1; } } else rp = 0;
       V16(MN_RP) = rp;
@@ -687,10 +692,10 @@ static void mn_frame(void){                           /* GMODE 6 */
         if (pad & 0x04) { if (v <= 1) v = ST_MAX; else v--; } else { if (v >= ST_MAX) v = 1; else v++; }
         V16(ST_N) = v; snd_halt_all(); force = 1; }
       if (ed & 0xC0) { st_play(); force = 1; } }
-    else if (i == 5) {                                                                  /* A + B + C held, START: clear the table */
+    else if (i == 6) {                                                                  /* A + B + C held, START: clear the table */
       if (ed & 0x80) { if ((pad & 0x70) == 0x70) { u16 k; for (k = 0; k < 240; k++) V8(HST + k) = hs_def[k]; sram_io(1); V16(MN_CLR) = 1; } } }
     else if (ed & 0xC0) { mn_page(0, mn_count() - 1); }                                 /* BACK */
-    if (V16(MN_S) == 1) { if (ed & 0x10) { if ((pad & 0x60) == 0) { if (i != 5) mn_page(0, 3 - (V16(SV_OK) ? 0 : 1)); } } }   /* B: back (not while A / C are held for the clear) */
+    if (V16(MN_S) == 1) { if (ed & 0x10) { if ((pad & 0x60) == 0) { if (i != 6) mn_page(0, 3 - (V16(SV_OK) ? 0 : 1)); } } }   /* B: back (not while A / C are held for the clear) */
     if (V16(MN_S) == 0) { V16(MN_I) = mn_count() - 1; }
     if (ch) opt_io(1);
   } else if (V16(MN_S) == 3) {                                                          /* DEMO RECORDER */
@@ -724,7 +729,7 @@ static void mn_frame(void){                           /* GMODE 6 */
       V16(CT_DN) = dn; }
   }
   if (V16(ST_T)) { V16(ST_T) = V16(ST_T) - 1; if (V16(ST_T) == 0) { snd_halt_all(); force = 1; } }   /* a looping sound-test sound: about 4 s */
-  sh = (V16(MN_S) << 12) | (V16(MN_I) << 8) | (V16(0xFF00C8) << 4) | V16(MN_FD) | (V16(MN_CLR) << 7) | (V16(0xFF414A) << 5);
+  sh = (V16(MN_S) << 12) | (V16(MN_I) << 8) | (V16(0xFF00C8) << 4) | V16(MN_FD) | (V16(MN_CLR) << 7) | (V16(0xFF414A) << 5) | (V16(WCVOFF) << 6);
   if (force) V16(MN_SH) = 0xFFFF;
   if (sh != V16(MN_SH)) { V16(MN_SH) = sh; mn_send(); }
 }

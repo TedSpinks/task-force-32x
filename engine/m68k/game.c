@@ -262,7 +262,7 @@ static void dma_cram(u32 src, u16 words){
 static void hud_vint(void);
 static void hud_minis(void); static void hud32_tick(void); static void hud32_init(void); static void hud32_setfix(void); static void arm_tick(u16 ed, u16 k); static u16 fire_hold(u16 pad); static void flash_start(void); static u16 flash_frame(void);
 static void heli_setup(void); static void heli_tick(void); static void heli_draw(long cam);
-static u16 snd_play(u16 set, u16 i); static u16 snd_lplay(u16 i); static void snd_wfire(u16 wp); static void snd_obspawn(u16 k, const u16 *t);
+static u16 snd_play(u16 set, u16 i); static u16 snd_lplay(u16 i); static void snd_wfire(u16 wp); static void snd_wstep(void); static void snd_obspawn(u16 k, const u16 *t);
 static void snd_obstop(u16 k); static void snd_obboom(u16 k); static void snd_evoice(u16 n); static void snd_hud_tick(void);
 #define srnd() rnd()
 void vint_c(void);   /* in draw.c */
@@ -1376,13 +1376,13 @@ static void w_step(void){                                   /* $D329: next slot 
   u16 s = V16(WCUR), n;
   for (n = 0; n < 6; n++) { s++; if (s >= 6) s = 0; if (w_has(s)) break; }
   V16(WCUR) = s;
-  snd_play(4, 1);                                            /* $49F6 weapon step blip */
+  snd_wstep();                                               /* $49F6 weapon step blip */
 }
 static void w_stepb(void){                                  /* the previous slot that holds a weapon, wrapping (the port's; the original steps forward only) */
   u16 s = V16(WCUR), n;
   for (n = 0; n < 6; n++) { if (s == 0) s = 5; else s--; if (w_has(s)) break; }
   V16(WCUR) = s;
-  snd_play(4, 1);
+  snd_wstep();
 }
 /* returns 1 when the shot went out (ammo taken) */
 static u16 w_fire(u16 k){

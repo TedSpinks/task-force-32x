@@ -5,7 +5,8 @@
   demo_gen.py OUT.c LIST                  LIST: one line "FILE.srm [SECONDS]" (FILE relative to LIST; SECONDS crops it): every recording
                                           in the file, in order; "FILE.srm:N [SECONDS]": only recording N of it (1 = the first)
   demo_gen.py --info FILE.srm             the recordings a file holds
-  demo_gen.py --strip FILE.srm OUT.srm    a copy with the recordings only (an .srm also holds high scores, options and a saved game)
+  demo_gen.py --strip FILE.srm OUT.srm    a copy with the recordings only (an .srm also holds high scores, options and a saved game);
+                                          FILE.srm:N: only recording N
 
 A recording is only pad presses. engine/build.sh reads demos/list.txt.
 The .srm is the 32X battery RAM as RetroArch (PicoDrive) saves it (16384 bytes: the cartridge's $200000-$203FFF, the data in the odd bytes, so
@@ -67,7 +68,9 @@ def main():
             for i, d in enumerate(load(p)): print('%s:%d: %s' % (p, i + 1, text(d)))
         return
     if len(a) == 3 and a[0] == '--strip':
-        b = b''.join(stream(*d) for d in load(a[1])); o = bytearray(16384)
+        f, _, no = a[1].partition(':'); r = load(f)
+        if no: r = [r[int(no) - 1]]
+        b = b''.join(stream(*d) for d in r); o = bytearray(16384)
         o[2 * BASE + 1:2 * (BASE + len(b)) + 1:2] = b; open(a[2], 'wb').write(o); return
     if len(a) == 1: write(a[0], []); return
     out, lst = a

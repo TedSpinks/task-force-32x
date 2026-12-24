@@ -72,11 +72,17 @@ static u16 snd_flush(u32 a){                                 /* into the draw li
 }
 
 /* ---- the game's sound events ---- */
+#define WCVOFF    0xFF41FE      /* 1 = WEAPON CHANGE VOICE off (OPTIONS) */
 #define OBV   0xFF0E50      /* per object slot: the voice of its lasting sound ($28AC), 0xFFFF none */
 static void snd_wfire(u16 wp){                               /* $4AB9: $0CEB[weapon] = 4, 5, 8, 6, 9, 10, none  */
   u16 s = 0xFFFF;
   if (wp == 0) s = 4; if (wp == 1) s = 5; if (wp == 2) s = 8; if (wp == 3) s = 6; if (wp == 4) s = 9; if (wp == 5) s = 10;
   if (s != 0xFFFF) snd_play(4, s);
+}
+static void snd_wstep(void){                                /* $49F6: a weapon change; silent in demos and with WEAPON CHANGE VOICE: OFF */
+  if (V16(0xFFE000) == 2) return;                          /* DM_ON: a replay (demo.c) */
+  if (V16(WCVOFF)) return;
+  snd_play(4, 1);
 }
 static void snd_obspawn(u16 k, const u16 *t){               /* $5ABA / $5AC5: template word 0 = spawn sound, word 1 = lasting sound */
   if (t[0] != 0xFFFF) snd_play(4, t[0]);

@@ -1,1 +1,2 @@
-chicago2.srm
+chicago2_full.srm 30
+newyork3_full.srm 30

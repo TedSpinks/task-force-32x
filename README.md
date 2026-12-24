@@ -47,7 +47,7 @@ Your disk images don't have to match any particular release. Only the game files
 The builder tells you whether your ROM matches the tested version exactly. You can also verify it yourself: the ROM should be **4,194,304 bytes**, with this MD5:
 
 ```
-7ba9cae9f34cb9d9c8963a86566f6ed0
+7f9f9f47ebf39d8cbf20998da2f271d3
 ```
 
 ### Testing
