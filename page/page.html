@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Task Force 32X: build your ROM</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f4f1;--fg:#1b2220;--dim:#56605c;--line:#c3cac5;--card:#fff;--go:#176b3a;--bad:#a3311c}
+@media(prefers-color-scheme:dark){:root{--bg:#131816;--fg:#e4e9e6;--dim:#9aa6a0;--line:#38423d;--card:#1b221f;--go:#58c482;--bad:#f08a72}}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.55 system-ui,sans-serif}main{max-width:40rem;margin:0 auto;padding:3rem 1.25rem}
+h1{font-size:1.9rem;line-height:1.2;margin:0 0 .5rem}h2{font-size:1.1rem;margin:2.5rem 0 .5rem}p{margin:.5rem 0}.dim,footer{color:var(--dim);font-size:.93rem}
+#drop{border:2px dashed var(--line);background:var(--card);border-radius:10px;padding:1.5rem;margin:1.75rem 0 1rem}#drop.over{border-color:var(--go)}
+#files{position:absolute;opacity:0;width:1px;height:1px}.btn{display:inline-block;padding:.65rem 1.2rem;border-radius:7px;background:var(--go);color:var(--bg);font-weight:600;text-decoration:none;cursor:pointer}
+#files:focus-visible+.btn,.btn:focus-visible{outline:3px solid var(--fg);outline-offset:3px}.btn[hidden]{display:none}
+ul.disks{list-style:none;padding:0;margin:1.1rem 0 0}.disks li{display:flex;gap:.6rem;align-items:baseline}.disks li::before{content:"";width:.6rem;height:.6rem;border:2px solid var(--dim);border-radius:50%;flex:none}.disks li.ok::before{background:var(--go);border-color:var(--go)}.disks span{color:var(--dim)}.disks .ok span{color:var(--go)}
+details{margin:1rem 0}summary{cursor:pointer;font-weight:600}pre{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:1rem;max-height:22rem;overflow:auto}.disks li.no::before{background:var(--bad);border-color:var(--bad)}.disks .no span{color:var(--bad)}
+#msg{white-space:pre-line;min-height:1.6em;margin:1rem 0;overflow-wrap:anywhere}#msg.bad{color:var(--bad)}#msg.good{color:var(--go);font-weight:600}
+</style>
+<main><h1>Task Force 32X</h1><p>Builds the Sega 32X version of <em>Task Force</em> (Apple IIGS, 1990) from your own copy of the game.</p>
+<div id="drop"><p>Choose both disk images of the game, together or one after the other.</p><p><input type="file" id="files" multiple><label class="btn" for="files">Choose disk images</label></p>
+<ul class="disks"><li id="d1">Disk 1 <span id="d1s">not chosen yet</span></li><li id="d2">Disk 2 <span id="d2s">not chosen yet</span></li></ul></div>
+<p id="msg" role="status"></p><p><a id="save" class="btn" download="Task Force 32X.32x" hidden>Save Task Force 32X.32x</a></p>
+<details id="check" hidden><summary>File check</summary><pre id="list" tabindex="0"></pre></details>
+<h2>What you need</h2><p>Your own two disk images, in .2mg, .po or .woz format, and an emulator with 32X support, such as ares, or RetroArch with the PicoDrive core.</p>
+<h2>Your files stay with you</h2><p>Everything happens in this page. Nothing is uploaded, and the page also works without an internet connection. It holds none of the game's pictures, levels, sounds or texts: those come from your disks.</p>
+<footer><h2>Credits</h2><p>Task Force was made by Visual Concepts and published by Britannica Software. This is an unofficial fan project, not connected with them or with Sega.</p><p>The ROM begins with Sega's 32X start-up block, which every 32X cartridge needs. The SH-2 start-up code comes from the marsdev project.</p><p>Version /*VERSION*/</p></footer></main>
+<script>
+/*SCRIPT*/
+</script></html>

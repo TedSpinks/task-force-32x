@@ -1,0 +1,125 @@
+name: Build
+
+# What this does
+#   Pull request / manual run : builds the engine (our game code) and the builder page in a fixed container and attaches them to the run.
+#   Push to main              : the same, then makes a DRAFT release with the page. You publish it yourself (docs/RELEASING.md).
+# Nothing here ever sees a disk image or a game file: everything is built from this repository alone.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.files.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the files
+        id: files
+        run: |
+          set -eu
+          version=$(tr -d '[:space:]' < VERSION)
+          case "$version" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "::error file=VERSION::VERSION must look like 1.0.0 (found '$version')"; exit 1 ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import json, os, sys
+          bad = []
+          blocked = ('.2mg', '.po', '.do', '.dsk', '.hdv', '.nib', '.woz', '.shk', '.32x', '.bin', '.gen', '.smd', '.zip', '.7z', '.rar', '.wav', '.png', '.gif', '.jpg')
+          texts = {'./README.md', './THIRD_PARTY/README.md'}
+          for root, dirs, files in os.walk('.'):
+              dirs[:] = [d for d in dirs if d != '.git']
+              for f in files:
+                  p = os.path.join(root, f); low = f.lower()
+                  if low.endswith(blocked) or '.state' in low:
+                      bad.append('%s: disk image, ROM, save state or media file' % p)
+                  elif low.endswith('.ram') or low.endswith('.srm') and root != './demos':
+                      bad.append('%s: save file' % p)
+                  elif low.endswith('.md') and p not in texts and root != './docs':
+                      bad.append('%s: looks like a ROM' % p)
+                  elif os.path.getsize(p) > 300000:
+                      bad.append('%s: unexpectedly large (%d bytes)' % (p, os.path.getsize(p)))
+          md5 = json.load(open('page/expected.json'))['rom']['md5']
+          if md5 not in open('README.md').read():
+              bad.append("README.md: the MD5 under 'Check the result' is not the one in page/expected.json (%s)" % md5)
+          if bad:
+              print('\n'.join('::error::' + b for b in bad)); sys.exit(1)
+          PY
+
+      - name: Build in the container
+        run: |
+          set -eu
+          docker build -t task-force-32x .
+          mkdir -p out
+          docker run --rm -v "$PWD/out:/out" task-force-32x
+          {
+            echo "### Engine"
+            echo
+            echo "SHA-256: \`$(sha256sum out/engine.bin | cut -d' ' -f1)\`"
+            echo '```'
+            cat out/tool-versions.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ github.sha }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write              # to create the draft release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-${{ github.sha }}
+          path: build
+
+      - name: Make the draft release
+        run: |
+          set -eu
+          tag="v$VERSION"; name="task-force-32x-$VERSION"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            if [ "$(gh release view "$tag" --json isDraft -q .isDraft)" = "true" ]; then
+              gh release delete "$tag" --yes
+            else
+              echo "Release $tag is already published: nothing to do. Raise the number in VERSION for a new one." >> "$GITHUB_STEP_SUMMARY"; exit 0
+            fi
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null 2>&1; then
+            echo "::error::The tag $tag already exists. Raise the number in VERSION."; exit 1
+          fi
+          mkdir -p "dist/$name"
+          cp "build/Task Force 32X builder.html" README.md SECRETS.txt LICENSE "dist/$name/"
+          cp -r THIRD_PARTY "dist/$name/"
+          (cd dist && zip -qr -X "$name.zip" "$name")
+          cp "build/Task Force 32X builder.html" dist/builder.html
+          cat > notes.md <<EOF
+          Download \`$name.zip\`, unzip it, open \`Task Force 32X builder.html\` in your browser and choose your two disk images. The page is also on this repository's website.
+          EOF
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Task Force 32X $VERSION" --notes-file notes.md "dist/$name.zip" dist/builder.html
+          echo "Draft release $tag created: open the Releases page, check it and publish it." >> "$GITHUB_STEP_SUMMARY"

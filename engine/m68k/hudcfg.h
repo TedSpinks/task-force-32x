@@ -1,0 +1,1 @@
+#define HUD_NTILES 106

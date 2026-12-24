@@ -1,0 +1,31 @@
+# Nothing from the game may ever be committed.
+# Disk images and archives
+*.2mg
+*.po
+*.do
+*.dsk
+*.hdv
+*.nib
+*.woz
+*.shk
+*.zip
+*.7z
+*.rar
+# ROMs, save files and save states (demos/*.srm hold only button presses)
+*.32x
+*.md
+*.bin
+*.smd
+*.gen
+*.srm
+*.ram
+*.state*
+!demos/*.srm
+!README.md
+!THIRD_PARTY/README.md
+!docs/*.md
+# Build output
+out/
+__pycache__/
+*.pyc
+.DS_Store
