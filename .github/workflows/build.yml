@@ -102,7 +102,7 @@ jobs:
       - name: Make the draft release
         run: |
           set -eu
-          tag="v$VERSION"; name="task-force-32x-$VERSION"
+          tag="$VERSION"; name="task-force-32x-$VERSION"
           if gh release view "$tag" > /dev/null 2>&1; then
             if [ "$(gh release view "$tag" --json isDraft -q .isDraft)" = "true" ]; then
               gh release delete "$tag" --yes
@@ -121,5 +121,5 @@ jobs:
           cat > notes.md <<EOF
           Download \`$name.zip\`, unzip it, open \`Task Force 32X builder.html\` in your browser and choose your two disk images. The page is also on this repository's website.
           EOF
-          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Task Force 32X $VERSION" --notes-file notes.md "dist/$name.zip" dist/builder.html
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "$VERSION - Task Force 32X" --notes-file notes.md "dist/$name.zip" dist/builder.html
           echo "Draft release $tag created: open the Releases page, check it and publish it." >> "$GITHUB_STEP_SUMMARY"
