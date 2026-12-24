@@ -14,7 +14,7 @@ You'll blast your way through five cities, each with its own wonderfully ridicul
 
 - **Chicago:** The Mafia
 - **Los Angeles:** The "Crypts" and the Bloods
-- **New York:** The Vigilante Movement (punk-rockers)
+- **New York:** The Vigilante Movement (punk rockers)
 - **San Francisco:** The Aryan Army (neo-Nazis)
 - **Washington, D.C.:** Corrupt politicians (white-haired guys in suits!)
 
