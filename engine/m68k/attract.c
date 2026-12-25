@@ -282,8 +282,8 @@ static const u8 *const MS_RS[7] = {(const u8*)"YOU CAN TURN WHILE FIRING.", (con
 static const u8 *const MS_RA[7] = {(const u8*)"YOU CANNOT TURN WHILE FIRING.", (const u8*)"LYING AND KNEELING ENEMIES ARE HIT BY EVERY SHOT.",
   (const u8*)"NO ITEMS DROP AFTER THE EXIT ARROW APPEARS.", (const u8*)"ENEMIES CAN COME FROM BEHIND THE EDGE OF AN AREA.",
   (const u8*)"HUD MESSAGES STAY UNTIL A NEW ONE APPEARS.", (const u8*)"CYCLING WEAPONS DOES NOT SKIP EMPTY WEAPONS.", 0};
-static const u8 MS_C0[] = "HOLD A B AND C THEN PRESS START.";
-static const u8 MS_C1[] = "THE HIGH SCORES ARE CLEARED.";
+static const u8 MS_C0[] = "HOLD A B AND C THEN PRESS START";
+static const u8 MS_C1[] = "THE HIGH SCORES ARE CLEARED";
 static u16 mn_big(u32 a, u16 y, const u8 *t, u16 sel){   /* a line in the large font, centred as $8232; its SCB rows: palette 1 if selected */
   u16 n = 0, len = 0, x, k;
   while (t[len]) len++;
@@ -523,6 +523,7 @@ static void mn_send(void){
   V16(N_ID) = id;
   if (V16(MN_K)) { V16(a) = 1; V16(a + 2) = sc_r(15)[0]; n = 2; V16(MN_K) = 0; }   /* the background again (its SCBs too: page changes) */
   V16(a + n + n) = 13; V16(a + n + n + 2) = 32; V16(a + n + n + 4) = 166; n += 3;   /* rows 32-197 back to the picture (the hints at row 187 reach row 194) */
+  V16(a + n + n) = 11; V16(a + n + n + 2) = 32000 + 32; V16(a + n + n + 4) = 166; V16(a + n + n + 6) = 1; n += 4;   /* and to palette 0: no selected line of another page */
   if (V16(MN_S) == 0) {
     n += mn_big(a + n + n, 40, MS_WEL, 0);
     for (k = 0; k < mn_count(); k++) {
@@ -563,7 +564,7 @@ static void mn_send(void){
     n += mn_big(a + n + n, 132, MS_BACK, s7);
     if (i == 4) { const u8 *const *q = MS_RS; if (V16(0xFF00C8)) q = MS_RA;
       for (k = 0; q[k]; k++) n += mn_tiny(a + n + n, 149 + 8 * k, q[k]); }   /* below the picture's horizon (line 144) */
-    if (i == 5) { st_text(); n += mn_small(a + n + n, 150, (const u8*)ST_TX); n += mn_small(a + n + n, 160, (const u8*)(ST_TX + 48)); }
+    if (i == 5) { st_text(); n += mn_small(a + n + n, 154, (const u8*)ST_TX); n += mn_small(a + n + n, 164, (const u8*)(ST_TX + 48)); }
     if (i == 6) { if (V16(MN_CLR)) n += mn_small(a + n + n, 154, MS_C1); else n += mn_small(a + n + n, 154, MS_C0); }
   } else if (V16(MN_S) == 2) {                          /* AGENT n CONTROLS */
     u32 c = CTLC;
