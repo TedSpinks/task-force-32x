@@ -6,8 +6,8 @@
  *  - Pause: START shows a box in the middle of the playfield, PAUSED with RESUME (default) and, with two players in the game, DROP OUT;
  *    UP / DOWN choose, START selects. Only the pausing player's pad is read. With one agent left: RESUME and EXIT TO MENU, with
  *    AREA PROGRESS / WILL RESET under it while EXIT is chosen (the save is from the area's start).
- *  - Saved progress (battery RAM, odd bytes from $200401: "SV1", 64 bytes, 16-bit sum): written when each area starts (le_next, hq_leave,
- *    final_leave) and when a city ends (city_done: area byte $FE = HQ, $FD = the final mission screen): the area, the
+ *  - Saved progress (battery RAM, odd bytes from $200401: "SV1", 64 bytes, 16-bit sum): written as soon as the exit is reached (sv_areaend),
+ *    again when each area starts (le_next, hq_leave, final_leave) and when a city ends (city_done: area byte $FE = HQ, $FD = the final mission screen): the area, the
  *    cities' states and count, the city shown, the HQ random index, the score digits, health, weapons and ammo, the current weapon, two
  *    players and each one's status. Cleared at the game's end (mission failed, win). RESUME MISSION loads it and starts the saved area
  *    (or HQ / the final mission screen) with the agent whose pad pressed it; the other one can join with START; one who was GAME OVER stays out and
@@ -27,7 +27,7 @@ extern const unsigned char *const hp2_tab[1];   /* pointers/gptr_hp2.c: the tile
 #define HP2T   0x500        /* VRAM tile of the panel's 32 cells */
 
 /* ---- player 2's panel ---- */
-static void p2_panel(void);
+static void p2_panel(void); static void p2_to(u16 p);
 static void hp2_frame(void){ p2_panel(); }           /* agents.c: player 2's panel */
 
 /* ---- battery RAM: the save ---- */
@@ -103,6 +103,23 @@ static void sv_hq(u16 m){                            /* a city was finished: m 0
                                                         0xFD = the final mission screen; saved before HQ picks the next crises, which
                                                         come out the same on RESUME (they follow the saved HQ random index) */
   sv_fill(); V8(SVB + 0) = (u8)m; sv_io(1);
+}
+static void sv_areaend(void){                        /* the exit is reached (first frame of the fade): what RESUME needs is saved now, not
+                                                        after COMM-NET: the next area's number, or the finished city and HQ / the final mission screen */
+  u16 c = hc_city[V16(CURLOC)], k = V16(CURLOC) + 1, last = 0, p;
+  if (V16(0xFFE000)) return;                          /* a demo */
+  if (k >= ((const u16*)gptr[35])[0]) last = 1; else if (hc_city[k] != c) last = 1;
+  if (last && c >= 5) return;                         /* the game is won: city_done clears the save */
+  for (p = 0; p < 2; p++) { if (p && V16(0xFF4140) == 0) break; p2_to(p); sc_add(); }   /* points still pending go into the totals: the next area's start clears them */
+  p2_to(0);
+  sv_fill();
+  V8(SVB + 0) = (u8)k;
+  if (last) {                                         /* as city_done */
+    k = V16(HQ_DONE) + 1;
+    V8(SVB + 1 + c) = 2; V8(SVB + 7) = (u8)k;
+    V8(SVB + 0) = 0xFE; if (k >= 5) V8(SVB + 0) = 0xFD;
+  }
+  sv_io(1);
 }
 static void sv_fill(void){
   u16 k;

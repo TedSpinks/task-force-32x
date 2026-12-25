@@ -20,6 +20,7 @@ static u16 aip(u16 ac, u16 k){ u16 i = (u16)(diffd() * 9 + ac * 3 + k); if (ac >
 static const u8 QB[6] = DISK(0x1259);                                   /* $1259 quota base */
 static u16 ps_input(u16 pad, u16 ed); static void hp2_frame(void); static void hp2_vint(void); static void am_check(void);   /* save.c */
 static void kd_stagger(void); static void kd_throw(u16 idx, short d); static u16 kd_safe(void);   /* game.c */
+static void sv_areaend(void);
 /* ---- player, enemies with the game's scripts, AI ops, spawning, shots, hits and deaths,
  *      plus the live health number on the HUD (seven-segment digit tiles, window plane tiles 136..153). ----
  * Units: x in IIGS units (2 px), y in lines, fixed point 16.16. A game tick = 7 frames; each enemy ticks on its own frame phase (slot mod 7),
@@ -1819,6 +1820,7 @@ static void le_next(void);
 static void le_leave(void){                                /* $3FE5: fade ($C226), then COMM-NET (commnet.c) or HQ (hq.c) */
   u16 t = V16(LET);
   V16(LET) = t + 1;
+  if (t == 0) sv_areaend();                            /* saved as soon as the exit is reached (save.c) */
   fade_step(t);
   if (t >= 140) le_next();
 }
