@@ -233,7 +233,8 @@ const SCO = [];
   for (const t of [resume, over]) { const b = copy(hud); put(b, cut(words2(t), 0, 136, 64, 63), 0, 67); page(b, 9); }
   const pt = []; for (let d = 0; d < 10; d++) { const p = 0x9E04 + w(0x9DF0 + 2 * d); for (let r = 0; r < 7; r++) { const x = B2[p + 2 * r], y = B2[p + 2 * r + 1]; pt.push((x >> 4 ? 8 : 0) | (x & 15 ? 4 : 0) | (y >> 4 ? 2 : 0) | (y & 15 ? 1 : 0)); } }
   for (const t of [0x9E90, 0x9EC6]) for (let i = t; !(w(i) & 0x8000); i += 2) pt.push(cram(split(w(i)).map(v => v >> 1)));
-  Object.assign(S, {hp2_tiles: cat(o), hp2_sc: cat(SCO).map(b => (b >> 4 === G ? RED : b >> 4) << 4 | ((b & 15) === G ? RED : b & 15)), hp2_pt: u16(pt)}); }
+  const DIM = [...H.pal].indexOf(0x40), DRED = [...H.pal].indexOf(2), red2 = v => v === G ? RED : v === DIM ? DRED : v;                                              // agent 2's score: lit red, unlit dark red
+  Object.assign(S, {hp2_tiles: cat(o), hp2_sc: cat(SCO).map(b => red2(b >> 4) << 4 | red2(b & 15)), hp2_pt: u16(pt)}); }
 // ---- our own boxes and words in the original's large font
 { const T = 1846, L = 1904, frame = (W, h) => { const a = pic(W, h, 34); fill(a, 0, 0, W, 1, 32); fill(a, 0, h - 1, W, 1, 32); fill(a, 0, 0, 1, h, 32); fill(a, W - 1, 0, 1, h, 32); return a; }, txt = (t, c) => { const a = pic(8 * t.length, 8); say(a, t, 0, 0, c); return a; };
   for (const [i, a] of [[T, frame(96, 48)], [T + 6, frame(96, 36)], [T + 7, frame(120, 48)], [T + 8, frame(120, 74)], [T + 9, txt('EXIT TO MENU', 32)], [T + 10, txt('EXIT TO MENU', 33)], [T + 11, txt('AREA PROGRESS', 32)], [T + 12, txt('WILL RESET', 32)], [T + 1, txt('PAUSED', 32)],
