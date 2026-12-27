@@ -10,7 +10,7 @@ Instead of drug dealers dropping piles of cash and narcotics, you're fighting or
 
 Originally released exclusively for the Apple IIGS in 1990, *Task Force* is a hidden gem that almost nobody has played. Despite being a capable gaming machine, the IIGS had a relatively small audience among gamers. To make matters worse, it's a major pain to emulate. My goal in porting *Task Force* to a console is to bring this overlooked gem to a whole new audience of retro gamers, where it can finally get the attention it deserves.
 
-You'll blast your way through five cities, each with its own wonderfully ridiculous gang to take down:
+You'll blast your way through five cities, each with its own ridiculously exaggerated gang to take down:
 
 - **Chicago:** The Mafia
 - **Los Angeles:** The "Crypts" and the Bloods
@@ -47,7 +47,7 @@ Your disk images don't have to match any particular release. Only the game files
 The builder tells you whether your ROM matches the tested version exactly. You can also verify it yourself: the ROM should be **4,194,304 bytes**, with this MD5:
 
 ```
-2a35f347e6a1ba9b841b8d6b476f491b
+742bf511e2ece97e85ddc2dfdc1c27c9
 ```
 
 ### Testing

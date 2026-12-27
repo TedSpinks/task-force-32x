@@ -42,6 +42,14 @@ extern const void *const sc_tab[16];   /* [15] = the menu background (attract.c)
 #define FL_PD  0xFF0F9E     /* arrival: pads last frame */
 #define FL_FD  0xFF0F9A     /* fade step last sent (port: the logo's fade-in) */
 static void snd_halt_all(void);
+#ifndef AR_WVOL
+#define AR_WVOL 500         /* the welcome voice's volume (the original's full volume is 255) */
+#endif
+#ifndef AR_CITY
+#define AR_CITY 0xA8        /* the pass of the city's voice: the original's is $A5, right behind the welcome voice */
+#endif
+static const u16 AR_CVOL[5] = {424, 510, 439, 373, 510};   /* the cities' voices, evenly loud: the recordings differ by 3.5 dB, San Francisco's and
+                                                              Washington's are the quietest and at full level */
 static void ar_pass_body(u16 n){                           /* $FE96 (sounds only), $FE4D, $FE01-$FE20 */
   if (n >= 0x20) { if (n & 1) { u16 y = V16(AR_Y);
       if (y == 17) snd_play(3, 1);
@@ -53,9 +61,9 @@ static void ar_pass_body(u16 n){                           /* $FE96 (sounds only
   if (n < 0x30) snd_freq(V16(AR_J), V16(AR_P));
   else if (n & 1) { u16 p = V16(AR_P) - 1; if (p < 0x14) p++; V16(AR_P) = p; snd_freq(V16(AR_J), p); }
   if (n == 0x8C) { u16 v = snd_play(3, 2);                  /* the voice before the city's */
-    if (v < 8) sq_put(0x300 | v, 383, 0, 0); }               /* port: 1.5 x the original full volume 255 */
-  if (n == 0xA5) { u16 v = snd_play(3, V16(0xFF0F0A) + 3);   /* $F4FB + 3: the city's voice */
-    if (v < 8) sq_put(0x300 | v, 510, 0, 0); }               /* port: 2 x the original full volume 255 */
+    if (v < 8) sq_put(0x300 | v, AR_WVOL, 0, 0); }           /* port: as loud as the cities' voices on average */
+  if (n == AR_CITY) { u16 v = snd_play(3, V16(0xFF0F0A) + 3);   /* $F4FB + 3: the city's voice */
+    if (v < 8) { u16 cv = 510; if (V16(0xFF0F0A) < 5) cv = AR_CVOL[V16(0xFF0F0A)]; sq_put(0x300 | v, cv, 0, 0); } }   /* port: the original's full volume is 255 */
 }
 static void ar_sound(void){                                 /* the passes due by now (scene time with the hold counted) */
   const u16 *pt = sc_r(4);

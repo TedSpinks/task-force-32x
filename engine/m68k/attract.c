@@ -276,7 +276,7 @@ static const u8 MS_WV0[] = "WEAPON CHANGE VOICE: OFF";
 static const u8 MS_BACK[] = "BACK";
 static const u8 MS_H1[] = "LEFT-RIGHT TO CHANGE. B TO GO BACK.";
 /* the hint of GAMEPLAY RULES: one rule a line, in the tiny font (mn_tiny) */
-static const u8 *const MS_RS[7] = {(const u8*)"YOU CAN TURN WHILE FIRING.", (const u8*)"LYING AND KNEELING ENEMIES ARE ONLY HIT BY CROUCHED SHOTS.",
+static const u8 *const MS_RS[7] = {(const u8*)"YOU CAN TURN WHILE FIRING.", (const u8*)"LYING AND KNEELING ENEMIES ARE ONLY HIT BY CROUCHING SHOTS.",
   (const u8*)"ITEMS KEEP DROPPING AFTER THE EXIT ARROW APPEARS.", (const u8*)"NO ENEMIES COME FROM BEHIND THE EDGE OF AN AREA.",
   (const u8*)"STALE HUD MESSAGES ARE REMOVED.", (const u8*)"CYCLING WEAPONS SKIPS EMPTY WEAPONS.", 0};
 static const u8 *const MS_RA[7] = {(const u8*)"YOU CANNOT TURN WHILE FIRING.", (const u8*)"LYING AND KNEELING ENEMIES ARE HIT BY EVERY SHOT.",
@@ -522,8 +522,8 @@ static void mn_send(void){
   if (id == 0) id = 1;
   V16(N_ID) = id;
   if (V16(MN_K)) { V16(a) = 1; V16(a + 2) = sc_r(15)[0]; n = 2; V16(MN_K) = 0; }   /* the background again (its SCBs too: page changes) */
-  V16(a + n + n) = 13; V16(a + n + n + 2) = 32; V16(a + n + n + 4) = 166; n += 3;   /* rows 32-197 back to the picture (the hints at row 187 reach row 194) */
-  V16(a + n + n) = 11; V16(a + n + n + 2) = 32000 + 32; V16(a + n + n + 4) = 166; V16(a + n + n + 6) = 1; n += 4;   /* and to palette 0: no selected line of another page */
+  V16(a + n + n) = 13; V16(a + n + n + 2) = 20; V16(a + n + n + 4) = 178; n += 3;   /* rows 20-197 back to the picture (the hints at row 187 reach row 194) */
+  V16(a + n + n) = 11; V16(a + n + n + 2) = 32000 + 20; V16(a + n + n + 4) = 178; V16(a + n + n + 6) = 1; n += 4;   /* and to palette 0: no selected line of another page */
   if (V16(MN_S) == 0) {
     n += mn_big(a + n + n, 40, MS_WEL, 0);
     for (k = 0; k < mn_count(); k++) {
@@ -550,7 +550,7 @@ static void mn_send(void){
   } else if (V16(MN_S) == 1) {                          /* OPTIONS */
     u16 s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, s5 = 0, s6 = 0, s7 = 0;   /* six digits */
     if (i == 0) s0 = 1; else if (i == 1) s1 = 1; else if (i == 2) s2 = 1; else if (i == 3) s3 = 1; else if (i == 4) s4 = 1; else if (i == 5) s5 = 1; else if (i == 6) s6 = 1; else s7 = 1;
-    n += mn_big(a + n + n, 32, MS_OPT, 0);
+    n += mn_big(a + n + n, 20, MS_OPT, 0);
     n += mn_big(a + n + n, 48, MS_A1, s0);
     n += mn_big(a + n + n, 60, MS_A2, s1);
     if (V16(0xFF414A)) n += mn_big(a + n + n, 72, MS_FF0, s2); else n += mn_big(a + n + n, 72, MS_FF1, s2);
@@ -570,7 +570,7 @@ static void mn_send(void){
     u32 c = CTLC;
     u16 s0 = 0;
     if (V16(MN_A)) c += 7;
-    { const u8 *ti = MS_A1; if (V16(MN_A)) ti = MS_A2; n += mn_big(a + n + n, 34, ti, 0); }
+    { const u8 *ti = MS_A1; if (V16(MN_A)) ti = MS_A2; n += mn_big(a + n + n, 22, ti, 0); }
     n += mn_big(a + n + n, 50, MS_P3, 0);
     for (k = 0; k < 3; k++) { s0 = 0; if (k == i) s0 = 1; n += mn_ctl(a + n + n, 62 + 12 * k, k, 0, V8(c + k), s0); }
     n += mn_big(a + n + n, 102, MS_P6, 0);
