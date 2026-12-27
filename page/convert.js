@@ -332,5 +332,6 @@ function build(F, engine, L) {                                         // our en
   for (const n in L.sym) { const [o, l] = L.sym[n], b = sym[n]; if (n === 'loc_tab') { b.forEach((t, i) => rom.set(t, o + 80 * i + 40)); continue; } if (!b || b.length !== l) throw new Error('piece ' + n + ': ' + (b && b.length) + ' bytes, ' + l + ' expected'); rom.set(b, o); }
   for (const [o, a, n, st, e] of L.disk) for (let i = 0; i < n; i++) { const v = st === 2 ? sg(T0[a + 2 * i] | T0[a + 2 * i + 1] << 8) : T0[a + i]; for (let k = 0; k < e; k++) rom[o + e * i + k] = v >> 8 * (e - 1 - k); }
   if (L.ai) for (let i = 0; i < L.ai[1]; i++) rom[L.ai[0] + i] = T0[0x128F + 4 * Math.floor(i / 3) + 4 * Math.floor(i / 9) + [0, 1, 3][i % 3]];
-  rom.set(sh, L.sh); return rom; }
+  rom.set(sh, L.sh);
+  let c = 0; for (let i = 0x200; i < rom.length; i += 2) c += rom[i] << 8 | rom[i + 1]; rom[0x18E] = c >> 8; rom[0x18F] = c; return rom; }   // the header's checksum: the 32X compares it when it starts
 if (typeof module !== 'undefined') module.exports = {convert, build};
