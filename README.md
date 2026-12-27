@@ -4,7 +4,7 @@
 
 ## About the project
 
-*Task Force* is a shameless knockoff of the arcade game *NARC*. But unlike other NARC-offs, it takes all the over-the-top carnage and cranks it up *even further!* The screen is packed with big, colorful characters, ridiculous amounts of firepower, and explosions everywhere. Instead of NARC's digitized graphics, *Task Force* has a beautiful hand-drawn 16-bit art style that perfectly suits its cartoonish gangs and violence.
+*Task Force* is a shameless knockoff of the arcade game *NARC*. But unlike other NARC-offs, which tone down the carnage, *Task Force* cranks it up *even further!* The screen is packed with big, colorful characters, ridiculous amounts of firepower, and explosions everywhere. Instead of NARC's digitized graphics, *Task Force* has a beautiful hand-drawn 16-bit art style that perfectly suits its cartoonish gangs and violence.
 
 Instead of drug dealers dropping piles of cash and narcotics, you're fighting organized crime gangs who drop an absolutely ridiculous arsenal of weapons. Machine guns, rocket launchers, tasers, flamethrowers, bazookas... you name it, they drop it. A lot. And the sound effects are working overtime to keep up, with up to eight playing simultaneously. In co-op mode, it's pretty much nonstop gunfire and explosions. It's awesome.
 
