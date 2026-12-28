@@ -17,7 +17,7 @@ Full-screen scenes (title, conference room, COMM-NET and so on) are drawn by the
 ## One frame
 
 1. In the vertical blank the 68000 reads the controllers and runs one step of the game.
-2. It sends the SH-2s a list through the 32X's FIFO: raw positions and picture numbers. It does no drawing arithmetic; moving that to the SH-2 was the largest single speed gain.
+2. It sends the SH-2s a list through the 32X's FIFO: raw positions and picture numbers. The order of the set-up steps matters on a real console, and a communication register has to be read until two reads agree, because it can read wrong while the other side writes it. A transfer that fails is sent again; after three resends in a row the game stops with an error screen that shows what a bug report needs. It does no drawing arithmetic; moving that to the SH-2 was the largest single speed gain.
 3. The master sorts the figures into 20 depth bands, the way the original does, and picks a line that splits the drawing evenly. The split follows the time both processors really took in the last frames.
 4. Both SH-2s draw. Only what moved is erased and drawn again.
 5. The new picture and the matching Genesis scroll position appear in the same blank: the 68000 waits for the picture's number before it scrolls.

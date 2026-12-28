@@ -124,8 +124,11 @@ _start:
 	move.l	#0,(0xA15124)
 	jmp	start
 
-/* void fifo_words(const u16 *p, u32 n): n words (multiple of 4) into the 32X DREQ FIFO; 68S and the length are already set.
-   Waits on FULL (0xA15107 bit 7) before each group of 4 words. */
+/* u32 fifo_words(const u16 *p, u32 n): n words (multiple of 4) into the 32X DREQ FIFO; 68S and the length are already set.
+   Waits on FULL (0xA15107 bit 7) before each group of 4 words. On a real 32X the DMA sometimes stops and FULL stays set for
+   good. So each wait ends after about 1 ms. Returns the
+   number of words not written (0: all went). First a pause: a real 32X needs about 100
+   cycles between 68S and the first word. */
 	.globl fifo_words
 fifo_words:
 	move.l	a2,-(sp)		/* a2 is callee-saved for C (GCC keeps values in it across calls) */
@@ -133,17 +136,31 @@ fifo_words:
 	move.l	12(sp),d0
 	lea	0xA15112,a1
 	lea	0xA15107,a2
+	moveq	#12,d1
+8:	dbra	d1,8b
 	lsr.w	#2,d0
 	subq.w	#1,d0
 	bmi.s	9f
 1:	btst	#7,(a2)
-	bne.s	1b
-	move.w	(a0)+,(a1)
+	bne.s	3f
+2:	move.w	(a0)+,(a1)
 	move.w	(a0)+,(a1)
 	move.w	(a0)+,(a1)
 	move.w	(a0)+,(a1)
 	dbra	d0,1b
-9:	move.l	(sp)+,a2
+9:	moveq	#0,d0
+	move.l	(sp)+,a2
+	rts
+3:	move.w	#350,d1
+4:	btst	#7,(a2)
+	beq.s	2b
+	dbra	d1,4b
+	addq.w	#1,d0
+	lsl.w	#2,d0
+	swap	d0
+	clr.w	d0
+	swap	d0
+	move.l	(sp)+,a2
 	rts
 
 /* Battery RAM transfer. On a real 32X the 68000 must not reach the save RAM through the $900000 bank window while

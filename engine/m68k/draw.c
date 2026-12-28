@@ -22,7 +22,10 @@ static void ps_draw(void);
 #define COMM14_ 0xA1512E
 #define DREQLEN 0xA15110
 #define DREQCTL 0xA15107
-extern void fifo_words(const u16 *p, u32 n);
+extern u32 fifo_words(const u16 *p, u32 n);
+#define COMM0_ 0xA15120
+/* a communication register the other side may be writing just now: read until two reads agree (on a real 32X a read during a write gives anything) */
+static u16 crd(u32 a){ u16 v, w = V16(a); do { v = w; w = V16(a); } while (v != w); return v; }
 /* The list is built in its final place, nothing is copied or sorted on the 68000: 4 words an item, the images upward
    from DLB (image id, x, y, ground line) in the order they are added, the shadows downward from it (x, ground line, kind + $10 or a
    bullet's < $10, unused), the 5 header words just before the last shadow. Only the agents, the helicopter, the
@@ -99,19 +102,174 @@ extern const void *const arm_tab[4];
    list (send_list) replaces a held play list: both use the same buffer. */
 #define RDYTO 0xFF41EE      /* how often that wait ran out */
 #define DLP   0xFF41EC      /* words of a built list still to send (0 none) */
+/* Sending a list to the slave SH-2, the way that worked every time on a real 32X.
+     COMM0, written by the 68000 only: 0 nothing; $1000 | words: a list; $F000 give up.
+     COMM14, written by the slave only: 0 idle; $FFFF its DMA is ready; $FFFE not all arrived; $FFFC given up.
+   A register that the other side is writing just now can read wrong on a real 32X, so the word count is read until two reads agree. If a
+   transfer ever stops, both sides are reset and the same list is sent again, up to 3 times; then the game stops with an error (lk_page). */
+#define GAME_VERSION "1.0.6"  /* the same as in the file VERSION */
+#define LK_N   0xFF4400     /* 32 bits: lists sent */
+#define LK_R   0xFF4404     /* resends that helped */
+#define LK_ROW 0xFF4406     /* tries of this list that failed */
+#define LK_I   0xFF4408     /* next place in LK_L */
+#define LK_T   0xFF440A     /* the failed tries: 2 words each: kind << 12 | words not written, words the slave's DMA had left */
+#define LK_P   0xFF441A     /* words of the last list, not confirmed yet (0 none) */
+#define LK_A   0xFF4420     /* its address */
+#define LK_L   0xFF4430     /* 16 x 32 bits: LK_N at the last 16 resends that helped */
+static const u8 lk_font[59][8] = {                          /* 5 x 7 letters of our own, characters 32-90 */
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,16,16,124,16,16,0,0},
+{0,0,0,0,48,16,32,0},
+{0,0,0,124,0,0,0,0},
+{0,0,0,0,0,48,48,0},
+{4,4,8,16,32,64,64,0},
+{56,76,84,84,84,100,56,0},
+{16,48,16,16,16,16,56,0},
+{56,68,4,24,32,64,124,0},
+{56,68,4,24,4,68,56,0},
+{8,24,40,72,124,8,8,0},
+{124,64,120,4,4,68,56,0},
+{56,64,64,120,68,68,56,0},
+{124,4,8,16,32,32,32,0},
+{56,68,68,56,68,68,56,0},
+{56,68,68,60,4,4,56,0},
+{0,48,48,0,48,48,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{0,0,0,0,0,0,0,0},
+{56,68,68,124,68,68,68,0},
+{120,68,68,120,68,68,120,0},
+{56,68,64,64,64,68,56,0},
+{120,68,68,68,68,68,120,0},
+{124,64,64,120,64,64,124,0},
+{124,64,64,120,64,64,64,0},
+{56,68,64,92,68,68,56,0},
+{68,68,68,124,68,68,68,0},
+{56,16,16,16,16,16,56,0},
+{28,8,8,8,8,72,48,0},
+{68,72,80,96,80,72,68,0},
+{64,64,64,64,64,64,124,0},
+{68,108,84,84,68,68,68,0},
+{68,100,84,76,68,68,68,0},
+{56,68,68,68,68,68,56,0},
+{120,68,68,120,64,64,64,0},
+{56,68,68,68,84,72,52,0},
+{120,68,68,120,80,72,68,0},
+{60,64,64,56,4,4,120,0},
+{124,16,16,16,16,16,16,0},
+{68,68,68,68,68,68,56,0},
+{68,68,68,68,68,40,16,0},
+{68,68,68,84,84,108,68,0},
+{68,68,40,16,40,68,68,0},
+{68,68,40,16,16,16,16,0},
+{124,4,8,16,32,64,124,0}};
+static void lk_at(u16 x, u16 y){ V32(0xC00004) = 0x40000003UL | ((u32)((y << 7) + x + x) << 16); }
+static void lk_put(u16 x, u16 y, const char *s){ lk_at(x, y); while (*s) V16(0xC00000) = *s++ - 32; }
+static void lk_dec(u32 v){                                  /* decimal, at the place reached */
+  static const u32 p10[8] = {10000000UL, 1000000UL, 100000UL, 10000UL, 1000UL, 100UL, 10UL, 1UL};
+  u16 k, on = 0;
+  for (k = 0; k < 8; k++) { u16 d = 0; while (v >= p10[k]) { v -= p10[k]; d++; } if (d) on = 1; if (k == 7) on = 1; if (on) V16(0xC00000) = 16 + d; }
+}
+static void lk_page(void){                                  /* the 32X does not take a list, 4 tries: stop, with what a report needs */
+  static const u16 reg[14] = {0x8004, 0x8114, 0x8230, 0x8334, 0x8407, 0x855C, 0x8700, 0x8B00, 0x8C81, 0x8D2F, 0x8F02, 0x9001, 0x9100, 0x9200};
+  u16 i, k, m = 0, c; u32 n = V32(LK_N);
+  __asm__ volatile("move.w #0x2700,%%sr" ::: "cc","memory");
+  V16(0xA15100) = V16(0xA15100) & 0x7FFF; V16(0xA15180) = 0; V16(0xA15130) = 0;                /* the 32X's picture and sound off */
+  for (i = 0; i < 14; i++) V16(0xC00004) = reg[i];
+  V32(0xC00004) = 0x40000000UL; for (i = 0; i < 16384; i++) V32(0xC00000) = 0;
+  V32(0xC00004) = 0x40000010UL; V32(0xC00000) = 0;
+  V32(0xC00004) = 0xC0000000UL; V16(0xC00000) = 0x0400; V16(0xC00000) = 0x0EEE;
+  V32(0xC00004) = 0x40000000UL;
+  for (i = 0; i < 59; i++) for (c = 0; c < 8; c++) { u16 b = lk_font[i][c]; u32 v = 0; for (k = 0; k < 8; k++) { v <<= 4; if (b & 0x80) v |= 1; b <<= 1; } V32(0xC00000) = v; }
+  lk_put(3, 2, "TASK FORCE 32X");
+  lk_put(3, 4, "ERROR: THE 32X IS NOT RECEIVING");
+  lk_put(3, 5, "DATA FROM THE CONSOLE.");
+  lk_put(3, 7, "PLEASE TAKE A PHOTO OF THIS SCREEN");
+  lk_put(3, 8, "AND REPORT IT AT");
+  lk_put(3, 9, "GITHUB.COM/TEDSPINKS/TASK-FORCE-32X");
+  lk_put(3, 11, "RESET THE CONSOLE TO TRY AGAIN.");
+  lk_put(3, 14, "VERSION " GAME_VERSION);
+  lk_put(21, 14, "CONSOLE "); lk_dec(V8(0xA10001));
+  lk_put(3, 15, "LISTS SENT "); lk_dec(n);
+  for (i = 0; i < 16; i++) if (V32(LK_L + (i << 2))) if (n - V32(LK_L + (i << 2)) <= 1000) m++;
+  lk_put(3, 16, "EARLIER RESENDS "); lk_dec(V16(LK_R));
+  lk_put(3, 17, "IN THE LAST 1000 LISTS "); lk_dec(m);
+  lk_put(3, 18, "SCREEN "); lk_dec(V16(0xFF0F00)); lk_put(21, 18, "AREA "); lk_dec(V16(CURLOC));
+  lk_put(3, 19, "LIST SIZE "); lk_dec(V16(LK_P));
+  for (i = 0; i < 4; i++) {
+    u16 a = V16(LK_T + (i << 2)); k = a >> 12;
+    lk_put(3, 20 + i, "TRY "); lk_dec(i + 1);
+    lk_put(9, 20 + i, k == 1 ? "STUCK" : k == 2 ? "PARTIAL" : k == 3 ? "NO ANSWER" : "DEAD");  /* DEAD: no answer to the reset either */
+    lk_put(19, 20 + i, "LEFT "); lk_dec(a & 0xFFF); V16(0xC00000) = '/' - 32; lk_dec(V16(LK_T + 2 + (i << 2)));
+  }
+  V16(0xC00004) = 0x8154;
+  for (;;) { }
+}
+static u16 rx_is(u16 v, u32 t){ while (V16(COMM14_) != v) if (!--t) return 0; return 1; }
+static void rx_bad(u16 kind, u16 left){                     /* a try failed: note it, reset both sides; the 4th in a row is the end */
+  u16 k = V16(LK_ROW);
+  V8(DREQCTL) = 0;
+  V16(COMM0_) = 0xF000; if (rx_is(0xFFFC, 200000UL) == 0) kind = 4;
+  V16(LK_T + (k << 2)) = (kind << 12) | left; V16(LK_T + 2 + (k << 2)) = crd(0xA1512C);
+  V16(COMM0_) = 0; rx_is(0, 200000UL);
+  V16(LK_ROW) = k + 1;
+  if (k == 3) lk_page();
+}
+static void rx_go(void){                                    /* send the list of LK_A / LK_P */
+  u16 n = V16(LK_P), left;
+  for (;;) {
+    V8(DREQCTL) = 0; V16(DREQLEN) = n; V8(DREQCTL) = 4;     /* the length and 68S first (RV stays 0), then the slave arms its DMA */
+    V16(COMM0_) = 0x1000 | n;
+    if (rx_is(0xFFFF, 400000UL) == 0) { rx_bad(3, n); continue; }
+    left = (u16)fifo_words((const u16*)V32(LK_A), (u32)n);
+    if (left == 0) break;
+    rx_bad(1, left);
+  }
+  V16(COMM0_) = 0;
+}
+static u16 rx_end(u16 again){                               /* wait until the slave has the last list whole; again: it is still in its buffer, so send it again if not */
+  u32 t = 400000UL; u16 v;
+  if (V16(LK_P) == 0) return 1;
+  while ((v = crd(COMM14_)) != 0) {
+    if (v != 0xFFFE) { if (--t) continue; }
+    if (v == 0xFFFE) rx_bad(2, 0); else rx_bad(3, 0);
+    if (again == 0) { V16(LK_ROW) = 0; V16(LK_P) = 0; return 0; }
+    rx_go(); t = 400000UL;
+  }
+  if (V16(LK_ROW)) {
+    V16(LK_R) = V16(LK_R) + V16(LK_ROW); V16(LK_ROW) = 0;
+    V32(LK_L + (V16(LK_I) << 2)) = V32(LK_N); V16(LK_I) = (V16(LK_I) + 1) & 15; }
+  V16(LK_P) = 0;
+  return 1;
+}
+static void rx_init(void){                                  /* once at power-on, before the first list: the slave's start-up is done */
+  u32 t = 3000000UL; u16 i;
+  for (i = 0; i < 0x70; i += 2) V16(LK_N + i) = 0;
+  while (crd(0xA1512C) != 0x5244) if (!--t) break;
+}
 static void send_at(u32 a, u16 n){
-  while (V16(COMM14_) != 0) { }                             /* slave idle */
-  V16(COMM14_) = n;
-  while (V16(COMM14_) != 0xFFFF) { }                        /* slave's DMA armed */
-  V16(DREQLEN) = n;
-  V8(DREQCTL) = 4;                                          /* 68S (RV stays 0) */
-  fifo_words((const u16*)a, (u32)n);
+  rx_end(0);
+  V32(LK_A) = a; V16(LK_P) = n; V32(LK_N) = V32(LK_N) + 1;
+  rx_go();
 }
 /* the 68000's waits for the 32X have an end: if a frame is not shown within a second, go on; the next list wakes the 32X */
 static void rdy_below(u16 n){ u16 t = V16(VBL); while (V16(READY) >= n) { if ((u16)(V16(VBL) - t) > 60) { V16(READY) = n - 1; V16(RDYTO) = V16(RDYTO) + 1; break; } } }
 static void rdy_none(void){ rdy_below(1); }
 static void dl_flush(void){ u16 n = V16(DLP); if (n) { V16(DLP) = 0; send_at(V32(DLS), n); } }
-static void send_list(u16 n){ V16(DLP) = 0; send_at(DL, n); }   /* a screen's list (built at DL) */
+static void send_list(u16 n){ V16(DLP) = 0; send_at(DL, n); rx_end(1); }   /* a screen's list (built at DL) */
 
 #define PBI2  1870          /* player 2's bodies */
 #define PTI2  1898          /* player 2 thrown frames 28-33 */
@@ -166,6 +324,7 @@ static void build_frame(void){
   long cam = S32(CAM);
   u16 b;
   dl_flush();                                               /* a held list first: this one is built in its buffer */
+  rx_end(1);                                                /* and the last one has arrived whole */
   V32(DIP) = DLB; V32(DSP) = DLB; V16(DLA) = 0;
   fx_begin(cam);
   p2_draw(cam);                                             /* the agents (agents.c), then the enemies from slot 7 down ($4F8B) */
@@ -212,7 +371,7 @@ static void build_frame(void){
 void vint_c(void){
   V16(VBL) = V16(VBL) + 1;
   if (V16(READY) == 0) { V16(MISSED) = V16(MISSED) + 1; return; }
-  u16 c2 = V16(COMM2_), h = V16(PQH), n = 0, i;
+  u16 c2 = crd(COMM2_), h = V16(PQH), n = 0, i;
   if ((short)(PQS(h, 0) - c2) > 0) { V16(LATE32) = V16(LATE32) + 1; return; }   /* the 32X has not shown the oldest frame yet */
   while (V16(READY)) {                                      /* every frame up to the one shown (the SH-2s may skip one) */
     if ((short)(PQS(h, 0) - c2) > 0) break;

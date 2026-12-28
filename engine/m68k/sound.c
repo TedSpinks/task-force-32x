@@ -30,12 +30,12 @@ static void sq_put(u16 w0, u16 a, u16 b, u16 c){
   V16(SQN) = n + 1;
 }
 static u16 snd_desc(const u8 *d){                            /* $90AC */
-  u16 v, m = V16(COMM6_);                                    /* the voices playing, read once */
+  u16 v, m = crd(COMM6_);                                    /* the voices playing, read once */
   for (v = 0; v < 8; v++, m >>= 1) {
     u16 r;
     if (m & 1) continue;
     r = V16(SRES + 2*v);
-    if (r) { if ((short)(V16(COMM8_) - r) < 0) continue; }   /* given out, not started yet (snd_free) */
+    if (r) { if ((short)(crd(COMM8_) - r) < 0) continue; }   /* given out, not started yet (snd_free) */
     {
       u16 id = V16(N_ID) + 1; if (id == 0) id = 1;
       V16(SRES + 2*v) = id;

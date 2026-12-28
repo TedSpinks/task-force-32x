@@ -92,6 +92,7 @@ void start(void){
   for (j = 0; j < 16; j++) V16(0xFF0000 + 2*j) = 0;
   for (j = 0; j < 2032; j++) V16(0xFF0020 + 2*j) = 0;     /* $FF0020-$FF0FFF */
   V32(0xFF41F0) = (u32)gptr_addr();
+  rx_init();                                       /* the slave SH-2 is ready for lists (draw.c) */
   setup_vdp();
   clear_vram();
   VDPC32 = 0xC0000000UL | (0x40UL << 16);

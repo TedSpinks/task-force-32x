@@ -31,7 +31,7 @@ A change to the game code changes the engine, so the recorded checksums no longe
 1. `ANY=1 sh build.sh`
 2. `node page/build_rom.js --record out "disk 1.2mg" "disk 2.2mg" "Task Force 32X.32x"` builds the ROM and records its checksums (`page/expected.json`, `engine/engine.sha256`).
 3. **Test the ROM.** The page tells players that a ROM with these checksums is the tested one.
-4. Put the new MD5 in `README.md` (under "Check the result") and raise the number in `VERSION`.
+4. Put the new MD5 in `README.md` (under "Check the result") and raise the number in `VERSION` and in `engine/m68k/draw.c` (`GAME_VERSION`, shown on the error screen; do this one before step 1).
 5. `sh build.sh` now runs through. Commit everything.
 
 The build must come out the same with the packages of Ubuntu 24.04. If a package update ever changes the engine, the workflow stops at step "Build in the container"; do the steps above with the new packages.

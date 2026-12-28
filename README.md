@@ -20,7 +20,7 @@ You'll blast your way through five cities, each with its own ridiculously exagge
 
 ## Why the Sega 32X?
 
-To handle all that chaos, the original game ran at just 9 FPS. And I was fine with that back in the day. But these days, we're all pretty spoiled, and anything less than 60 FPS looks choppy. So my biggest technical goal for this port was to bring the game up to a modern 60 FPS.
+To handle all that chaos, the original game ran at just 9 FPS. And I was fine with that back in the day. But *these* days, we're all pretty spoiled, and anything less than 60 FPS looks choppy. So my biggest technical goal for this port was to bring the game up to a modern 60 FPS.
 
 Since the Apple IIGS and SNES both use 65C816-family CPUs, I originally tried porting the game to the SNES. My thinking was that I could reuse much of the original game logic on the SNES CPU, while rewriting the graphics code to take advantage of its hardware sprite capabilities. I got a prototype working, but I could never quite get this combination of original 9-FPS code and custom 60-FPS code running smoothly.
 
@@ -28,7 +28,7 @@ So I decided to analyze the original game code and rewrite it from scratch, targ
 
 But the Genesis still came with some compromises. Its color palette would need to be toned down, its audio hardware couldn't handle the IIGS game's eight simultaneous voices, and I was still running into sprite limitations. That's when I moved up to the 32X. It gave me everything I needed: a rich color palette, support for all eight simultaneous voices, and two additional processors that let me draw all those characters without relying on the Genesis sprite hardware.
 
-The result is a smooth 60 FPS, with all the chaos of the original intact.
+The result is a rock solid 60 FPS, with all the chaos of the original intact.
 
 ## Build your ROM
 
@@ -47,7 +47,7 @@ Your disk images don't have to match any particular release. Only the game files
 The builder tells you whether your ROM matches the tested version exactly. You can also verify it yourself: the ROM should be **4,194,304 bytes**, with this MD5:
 
 ```
-bb5fa6a42eebfad0e64e5a74f545bee3
+f3dae508c17f59530d16230226029deb
 ```
 
 ### Testing

@@ -47,14 +47,13 @@ static void sram_rw(u16 off, u16 n, u16 wr){ sram_rwb(off, SRB, n, wr); }
 static void sram_rwb(u16 off, u32 buf, u16 n, u16 wr){   /* n bytes between buf and the save RAM's byte off (odd bytes from $200001) */
   u16 t = V16(0xFF0000); u32 k = 0;
   dl_flush();                                   /* a held play list is sent first */
-  for (;;) {                                    /* both SH-2s idle in SDRAM: the slave's start-up reads done (COMM12), no list being
+  for (;;) {                                    /* both SH-2s idle in SDRAM: the slave's start-up reads done (rx_init), no list being
                                                    received (COMM14 0), the last list sent shown (COMM2 = N_ID); at most 90 frames */
     k++;
     if (k > 3000000UL) break;
     if ((u16)(V16(0xFF0000) - t) >= 90) break;
-    if (V16(0xA1512C) != 0x5244) continue;
-    if (V16(0xA1512E) != 0) continue;
-    if (V16(0xA15122) != V16(0xFF0D10)) continue;
+    if (rx_end(1) == 0) continue;
+    if (crd(0xA15122) != V16(0xFF0D10)) continue;
     break;
   }
   sram_install();

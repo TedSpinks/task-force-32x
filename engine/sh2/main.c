@@ -24,6 +24,7 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef int16_t 
 #define INTMSK  0x20004000
 #define COMM2   0x20004022
 #define COMM14  0x2000402E
+#define COMM0   0x20004020
 #define VDPMODE 0x20004100
 #define FILLEN  0x20004104
 #define FILADR  0x20004106
@@ -946,33 +947,45 @@ static void snd_list(const volatile u16 *s, u16 nwords){   /* the sound commands
   }
 }
 
-/* slave: DREQ receiver and the sound mixer */
-static u16 rxk, rxn, rxs;                        /* receiver: buffer, words, state (0 idle, 1 DMA running) */
-static void rx_poll(void){                       /* the DREQ receiver as a poll step (called while the slave draws too) */
+/* slave: the receiver (the 68000's side and the register use: draw.c) and the sound mixer */
+static u16 rxk, rxn, rxs, rxw;                   /* buffer, words, state (0 idle, 1 DMA running, 2 done, 3 given up, 4 failed), polls */
+static u16 crd(u32 a){ u16 v, w = R16(a); do { v = w; w = R16(a); } while (v != w); return v; }   /* a read during the other side's write gives anything */
+static void rx_off(void){ R16(0x2000402C) = R32(TCR0); (void)R32(CHCR0); R32(CHCR0) = 0x44E0; }   /* COMM12: words left; read, then write: clears the end flag */
+static void rx_done(void){                       /* a whole list is in the buffer */
+  R32(CT(&latest)) = ((u32)R16(CT(&lists[rxk][0])) << 16) | (rxk + 1);
+  ST[9]++;
+  snd_list((const volatile u16*)CT(lists[rxk]), rxn);
+  R16(COMM8) = R16(CT(&lists[rxk][0]));
+  rxk ^= 1;
+  rxs = 2;
+}
+static void rx_poll(void){                       /* the receiver as a poll step (called while the slave draws too) */
+  u16 c = crd(COMM0);
   if (rxs == 0) {
-    u16 n = R16(COMM14);
-    if (n == 0 || n == 0xFFFF) return;
-    if (n > MAXW) n = MAXW;
-    rxn = n;
-    R32(CHCR0) = 0;
+    if (c == 0xF000) { rxs = 3; R16(COMM14) = 0xFFFC; return; }
+    if (c < 0x1000 || c >= 0x2000) return;
+    rxn = c & 0xFFF; if (rxn > MAXW) rxn = MAXW;
+    rxw = 0;
+    rx_off();
     R32(SAR0) = 0x20004012;
     R32(DAR0) = CT(lists[rxk]);
-    R32(TCR0) = n;
+    R32(TCR0) = rxn;
     R8(DRCR0) = 0;
     R32(CHCR0) = 0x44E1;
     R16(COMM14) = 0xFFFF;
     rxs = 1;
     return;
   }
-  if (!(R32(CHCR0) & 2)) return;
-  R32(CHCR0) = 0;
-  R32(CT(&latest)) = ((u32)R16(CT(&lists[rxk][0])) << 16) | (rxk + 1);
-  ST[9]++;
-  snd_list((const volatile u16*)CT(lists[rxk]), rxn);
-  R16(COMM8) = R16(CT(&lists[rxk][0]));
-  rxk ^= 1;
-  rxs = 0;
-  R16(COMM14) = 0;
+  if (c == 0xF000 && rxs != 3) { rx_off(); rxs = 3; R16(COMM14) = 0xFFFC; return; }
+  if (rxs == 1) {
+    if (!(R32(CHCR0) & 2)) {                     /* everything is written, but the DMA has not taken it all: it stopped near the end */
+      if (c == 0 && ++rxw > 500) { rx_off(); rxs = 4; R16(COMM14) = 0xFFFE; }
+      return; }
+    rx_off();
+    rx_done();
+    c = crd(COMM0);
+  }
+  if ((rxs == 2 || rxs == 3) && c == 0) { rxs = 0; R16(COMM14) = 0; }
 }
 static u16 jlast;
 static void job_poll(void){
