@@ -144,6 +144,7 @@ static void p2_place(u16 p, short x, short y){       /* an agent's position and 
 #ifdef MISSLOG
 static void ml_area(void);
 #endif
+static void am_refill(void);
 static void p2_locstart(void){                        /* end of loc_load: positions, quota */
   short sx = (short)LW(4), sy = (short)LW(5);
   u16 j;
@@ -152,6 +153,7 @@ static void p2_locstart(void){                        /* end of loc_load: positi
 #endif
   for (j = 0; j < 8; j++) V8(ETGT + j) = 0;
   pts_off();
+  am_refill();                                        /* save.c */
   V16(ADEAD) = 0;
   if (p2_multi() == 0) return;
   if (p2_both()) {
@@ -542,6 +544,7 @@ static void p2_panel0(void){                            /* each frame: build his
 score:
   { u16 sk, first = 5, show = 0;
     if (st != 0) show = 1;
+    else { for (k = 0; k < 3; k++) if (V16(P2SCS + 2*k) != 120) { V16(P2SCS + 2*k) = 120; V16(P2REQ) = V16(P2REQ) | (2 << k); } }   /* not in this game: blank (an attract demo's score stayed) */
     if (show) {
       for (k = 0; k < 5; k++) { if (V8(P2A(PO_SCD) + k) != 0) { first = k; break; } }
       for (k = 0; k < 3; k++) {

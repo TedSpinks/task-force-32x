@@ -48,6 +48,10 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef int16_t 
 #define CHCR0   0xFFFFFF8C
 #define DMAOR   0xFFFFFFB0
 #define DRCR0   0xFFFFFE71
+#define CCR     0xFFFFFE92                       /* the CPU's cache */
+#ifndef HOT
+#define HOT     __attribute__((section(".data.hot,\"awx\",@progbits !"), noinline))   /* code that runs from SDRAM, not from the cartridge */
+#endif
 #define ST      ((volatile u32*)0x2603E000)
 #define COMM6   0x20004026
 #define COMM8   0x20004028
@@ -69,7 +73,7 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef int16_t 
 
 static u16 lists[2][MAXW] __attribute__((aligned(16)));
 static volatile u32 latest = 0;
-static void spin(void);
+static HOT void spin(void);
 static u16 cur[MAXW];
 typedef struct { s16 x0, x1, y0, y1; } rect;
 static rect rects[2][MAXR];
@@ -92,6 +96,7 @@ static void fill_line(u16 y, u16 w0, u16 w1){
 /* the boxes drawn into buffer b are refilled with their lines' gradient: one fill a line from the leftmost to the rightmost box
    on it */
 static s16 elo[224], ehi[224];
+/* the fill loops run from the cartridge: the fill unit wants its SH-2 code there (32XDK's list of hardware quirks) */
 static void erase(u16 b){
   u16 i; s16 y, ya = 224, yb = 0;
   for (i = 0; i < nrects[b]; i++) {
@@ -105,7 +110,7 @@ static void erase(u16 b){
   while (R16(FBCTL) & 2) ;
 }
 
-static void dirty(u16 b, s16 x0, s16 x1, s16 y0, s16 y1){
+static HOT void dirty(u16 b, s16 x0, s16 x1, s16 y0, s16 y1){
   rect *r;
   if (x0 < 0) x0 = 0;
   if (x1 > XMAX) x1 = XMAX;
@@ -152,10 +157,84 @@ static inline __attribute__((always_inline)) void row_copy(const u8 *src, volati
   }
   while (s < e) *d++ = *s++;
 }
-static void draw_image(u16 b, u16 im, s16 x, s16 y, s16 cy0, s16 cy1, u16 cpu){
-  const u16 *t = (const u16*)(SD + SDW(1) + ((u32)im << 4));
+/* ---- the picture store ----
+   On a real 32X reading the cartridge is the slowest part of drawing (with both SH-2s at it, a copy from the cartridge takes
+   2.4 times as long as one from SDRAM). So the pictures of a list are copied into the free part of the SDRAM before they are drawn, by the
+   master alone (pic_need, before the slave gets its job), and stay there until their place is needed: a ring of blocks, the oldest go first,
+   but none used in the last KEEP frames while there is another place, and never one of this frame. A picture without a place is drawn from
+   the cartridge. A block: its bytes, id (0xFFFF free) and last frame used, w, h, x, y, then the picture as tools/l32_data.py encodes it.
+   The slave's cache may hold what was in a place before: it empties its cache when a picture was loaded (job_poll). */
+typedef struct { u32 size; u16 id, used, w, h; s16 ox, oy; } pic_t;
+extern u8 end[];
+#define PICS  (((u32)end + 15) & ~15u)
+#define PICE  0x0603DF00u                        /* above: the test values (ST) and the slave's stack */
+#define KEEP  40
+static u16 pidx[2048];                           /* place of picture id, in 16 bytes from PICS, + 1 (0: not there); read through the cache by the master only */
+static u32 phead; static u16 pnow, pload;
+static HOT pic_t *pic_place(u32 sz){
+  u16 pass;
+  if (sz > (PICE - PICS) / 4) return 0;
+  for (pass = 0; pass < 2; pass++) {
+    u32 a = phead, q = phead; u16 wraps = 0;
+    for (;;) {
+      pic_t *k;
+      if (q >= PICE) { if (wraps++) break; a = q = PICS; }
+      k = (pic_t*)q; q += k->size;
+      if (k->id != 0xFFFF && (u16)(pnow - k->used) < (pass ? 1 : KEEP)) { a = q; continue; }
+      if (q - a >= sz) {                         /* [a, q) goes */
+        u32 e;
+        for (e = a; e < q; e += ((pic_t*)e)->size) if (((pic_t*)e)->id != 0xFFFF) pidx[((pic_t*)e)->id] = 0;
+        phead = a + sz;
+        if (q > phead) { k = (pic_t*)phead; k->size = q - phead; k->id = 0xFFFF; }
+        k = (pic_t*)a; k->size = sz;
+        return k;
+      }
+    }
+  }
+  return 0;
+}
+static HOT void pic_need(const u16 *it, u16 n){  /* all pictures of the list into the store */
+  if (phead == 0) { pic_t *k = (pic_t*)PICS; phead = PICS; k->size = PICE - PICS; k->id = 0xFFFF; }
+  pnow++; pload = 0;
+  for (; n; n--, it += 3) {
+    u16 im = it[0] & 0x7FF; const u32 *t, *s; u32 *d; pic_t *k; u32 c;
+    if (pidx[im]) { ((pic_t*)(PICS + ((u32)(pidx[im] - 1) << 4)))->used = pnow; continue; }
+    t = (const u32*)(SD + SDW(1) + ((u32)im << 4));
+    if (t[0] >> 16 == 0) continue;
+    c = t[3];
+    k = pic_place((sizeof(pic_t) + c + 15) & ~15u);
+    if (k == 0) continue;
+    k->id = im; k->used = pnow; d = (u32*)&k->w; d[0] = t[0]; d[1] = t[1]; d += 2;
+    s = (const u32*)((u32)(SD + t[2]) | 0x20000000); c >>= 2;   /* past the cache: the picture is read once */
+    __asm__ volatile("1: mov.l @%0+,r0\n\tmov.l r0,@%1\n\tdt %2\n\tbf.s 1b\n\tadd #4,%1" : "+r"(s), "+r"(d), "+r"(c) : : "r0", "t", "memory");
+    pidx[im] = (u16)(((u32)k - PICS) >> 4) + 1; pload = 1;
+  }
+}
+static inline const u32 *pic_at(u16 im, const u16 **hd){   /* its data; *hd: w, h, x, y */
+  u16 p = R16(CT(&pidx[im & 0x7FF])); const u32 *t;
+  if (p) { const pic_t *k = (const pic_t*)(PICS + ((u32)(p - 1) << 4)); *hd = &k->w; return (const u32*)(k + 1); }
+  t = (const u32*)(SD + SDW(1) + ((u32)(im & 0x7FF) << 4)); *hd = (const u16*)t; return (const u32*)(SD + t[2]);
+}
+/* n rows of a picture that needs no clipping, sh = the destination's place in its long word (0 bytes are not drawn, so the ends may be written whole) */
+static inline __attribute__((always_inline)) u32 rows_copy(const u32 *q, const u32 *s, volatile u8 *d, u16 rows, u32 sh){
+  u32 v = *q++, o0 = v >> 16; s += o0; d -= sh;
+  do {
+    u32 nx = *q++, n = (nx >> 16) - (v >> 16); volatile u8 *dl = d + (v & 0xFFFF);
+    v = nx; d += 512;
+    if (n) {
+      u32 pv = 0;
+      if (sh == 0) __asm__ volatile("1: mov.l @%0+,r0\n\tdt %2\n\tmov.l r0,@%1\n\tbf.s 1b\n\tadd #4,%1" : "+r"(s), "+r"(dl), "+r"(n) : : "r0", "t", "memory");
+      else if (sh == 2) __asm__ volatile("1: mov.l @%0+,r0\n\tdt %2\n\tmov r0,r1\n\txtrct %3,r1\n\tmov.l r1,@%1\n\tmov r0,%3\n\tbf.s 1b\n\tadd #4,%1\n\tshll16 %3\n\tmov.l %3,@%1" : "+r"(s), "+r"(dl), "+r"(n), "+r"(pv) : : "r0", "r1", "t", "memory");
+      else if (sh == 1) __asm__ volatile("1: mov.l @%0+,r0\n\tdt %2\n\tmov r0,r1\n\tshlr8 r1\n\tor %3,r1\n\tmov.l r1,@%1\n\tmov r0,%3\n\tshll16 %3\n\tshll8 %3\n\tbf.s 1b\n\tadd #4,%1\n\tmov.l %3,@%1" : "+r"(s), "+r"(dl), "+r"(n), "+r"(pv) : : "r0", "r1", "t", "memory");
+      else __asm__ volatile("1: mov.l @%0+,r0\n\tdt %2\n\tmov r0,r1\n\tshlr16 r1\n\tshlr8 r1\n\tor %3,r1\n\tmov.l r1,@%1\n\tmov r0,%3\n\tshll8 %3\n\tbf.s 1b\n\tadd #4,%1\n\tmov.l %3,@%1" : "+r"(s), "+r"(dl), "+r"(n), "+r"(pv) : : "r0", "r1", "t", "memory");
+    }
+  } while (--rows);
+  return ((v >> 16) - o0) << 2;
+}
+static HOT void draw_image(u16 b, u16 im, s16 x, s16 y, s16 cy0, s16 cy1, u16 cpu){
+  const u16 *t; const u32 *p = pic_at(im, &t), *q;
   s16 w = t[0], h = t[1];
-  s16 ys, ye, r; s32 c0, c1, stride;
+  s16 ys, ye, r; s32 c0, c1;
   const u8 *src; volatile u8 *d;
   if (w == 0) return;
   x += (s16)t[2]; y += (s16)t[3];
@@ -164,18 +243,30 @@ static void draw_image(u16 b, u16 im, s16 x, s16 y, s16 cy0, s16 cy1, u16 cpu){
   if (ys < cy0) ys = cy0;
   if (ye > cy1) ye = cy1;
   if (ye <= ys) return;
-  stride = (w + 1) & ~1;
-  c0 = x < 0 ? -x : 0;                           /* clipped to x 0 .. XMAX - 1; the pad byte of an odd width is 0 */
-  c1 = x + stride > XMAX ? XMAX - x : stride;
+  c0 = x < 0 ? -x : 0;                           /* clipped to x 0 .. XMAX - 1 */
+  c1 = XMAX - x;
   if (c1 <= c0) return;
-  src = SD + ((const u32*)t)[2] + (u32)(ys - y) * stride;
+  src = (const u8*)(p + h + 1); q = p + (ys - y);
   d = (volatile u8*)OVW + (LINE(ys) << 1) + x;
-  for (r = ys; r < ye; r++) { row_copy(src, d, c0, c1); src += stride; d += 512; }
-  pixc[cpu] += (u32)(ye - ys) * (u32)(c1 - c0);
+  if (x >= 0 && c1 >= w + 3) {
+    const u32 *s = (const u32*)src; u16 k = ye - ys; u32 sh = (u32)x & 3, m;
+    if (sh == 0) m = rows_copy(q, s, d, k, 0); else if (sh == 1) m = rows_copy(q, s, d, k, 1); else if (sh == 2) m = rows_copy(q, s, d, k, 2); else m = rows_copy(q, s, d, k, 3);
+    pixc[cpu] += m;
+    return;
+  }
+  for (r = ys; r < ye; r++, d += 512) {
+    u32 v = *q++; s32 a = v & 0xFFFF, e, o = v >> 16, a0 = a;
+    e = a + (((s32)(*q >> 16) - o) << 2);
+    if (a < c0) a = c0;
+    if (e > c1) e = c1;
+    if (e <= a) continue;
+    row_copy(src + (o << 2) - a0, d, a, e);
+    pixc[cpu] += (u32)(e - a);
+  }
 }
 
 /* shadow shape k (0-16): table at SDW(2): 4 rows x (s8 dy, s8 x offset, u8 width, 0), width 0 = no row; colour index SDW(5) */
-static void draw_shadow(u16 b, u16 k, s16 x, s16 y, s16 cy0, s16 cy1, u16 cpu){
+static HOT void draw_shadow(u16 b, u16 k, s16 x, s16 y, s16 cy0, s16 cy1, u16 cpu){
   const u8 *t = SD + SDW(2) + ((u32)k << 4);
   u8 c = (u8)SDW(5); u32 c4 = c * 0x01010101u;
   s16 bx0 = 32767, bx1 = -32768, by0 = 32767, by1 = -32768;
@@ -238,7 +329,7 @@ static inline s32 dlt_m(const u16 *d, u32 fl, s32 x, s32 y, s32 z, u32 ph){
 #ifndef GPTR68
 #define GPTR68 0
 #endif
-static void raw_build(const u16 *r, u16 nraw){
+static HOT void raw_build(const u16 *r, u16 nraw){
   const u16 *p = r + 6, *e = r + nraw; u16 k;
   s32 cam = (s32)(((u32)r[1] << 16) | r[2]), cx = (s16)r[4], cb = (s16)r[5]; u32 ph = r[3];
   const u16 *g = rom68(GPTR68); u32 a0, a1, a2;      /* gptr: long words at an even address (read as words: it need not be 4-aligned) */
@@ -304,7 +395,7 @@ static void raw_build(const u16 *r, u16 nraw){
   }
 }
 /* returns the images and shadows to draw in *pn, *pns; cur: 3 words an image (id, x, y), front first, then 3 a shadow (kind, x, y) */
-static void list_build(const volatile u16 *s, u16 *pn, u16 *pns){
+static HOT void list_build(const volatile u16 *s, u16 *pn, u16 *pns){
   u16 n68 = s[1] & 0xFF, npre = s[1] >> 8, ns68 = s[2], nraw, i; s16 k;
   const volatile u16 *p = s + HDR, *e; u16 *d = cur + HDR;
   *pn = 0; *pns = 0;
@@ -333,19 +424,19 @@ static void wait_fs(u16 fs){ while ((R16(FBCTL) & 1) != fs) ; }
 
 /* the job the master gives the slave (read and written through the cache-through alias; the SH-2 cache writes through, so the
    master's copy of the list in cur is in SDRAM when the job is posted) */
-typedef struct { u16 seq, b, n, ns, ysplit, pad; } job_t;
+typedef struct { u16 seq, b, n, ns, ysplit, load; } job_t;   /* load: pictures were loaded, the slave's cache is out of date */
 static job_t job;
 static u16 jdone;
-static void snd_service(void); static void rx_poll(void);
-static void draw_items(const u16 *list, u16 b, u16 n, u16 ns, s16 cy0, s16 cy1, u16 cpu){
+static HOT void snd_service(void); static HOT void snd_draw(void); static HOT void rx_poll(void);
+static HOT void draw_items(const u16 *list, u16 b, u16 n, u16 ns, s16 cy0, s16 cy1, u16 cpu){
   const u16 *it = list + HDR + 3 * n;            /* shadows first */
   u16 i;
   for (i = 0; i < ns; i++, it += 3) draw_shadow(b, it[0] & 0x1F, (s16)it[1], (s16)it[2], cy0, cy1, cpu);
-  if (cpu) snd_service();
+  if (cpu) snd_draw();
   it = list + HDR + 3 * n;                       /* then the images, back to front (the list's first image is in front) */
   for (i = 0; i < n; i++) {
     it -= 3; draw_image(b, it[0] & 0xFFF, (s16)it[1], (s16)it[2], cy0, cy1, cpu);
-    if (cpu) { snd_service(); snd_service(); rx_poll(); }   /* the slave keeps the sound and the 68000's next list going */
+    if (cpu) { snd_draw(); rx_poll(); }   /* the slave keeps the sound and the 68000's next list going */
   }
 }
 /* The split line: the drawing cost per band of 8 lines, and the line where the master's share is reached. An
@@ -354,13 +445,14 @@ static void draw_items(const u16 *list, u16 b, u16 n, u16 ns, s16 cy0, s16 cy1, 
    the voices playing, so with a fixed half the master waited for it for up to half of the drawing time. */
 static u32 band[(Y1 - Y0) / 8];
 static u16 share = 128, shreal;                  /* the master's part wanted, and what the last split really gave it */
-static s16 split_line(const u16 *list, u16 n){
+static HOT s16 split_line(const u16 *list, u16 n){
   u16 i, k, nb = (Y1 - Y0) / 8; u32 tot = 0, acc = 0, want;
   const u16 *it = list + HDR;
   for (k = 0; k < nb; k++) band[k] = 0;
   for (i = 0; i < n; i++, it += 3) {
-    const u16 *t = (const u16*)(SD + SDW(1) + ((u32)(it[0] & 0xFFF) << 4));
+    const u16 *t; const u32 *pp = pic_at(it[0], &t);
     s16 w = t[0], x = (s16)it[1] + (s16)t[2], y0 = (s16)it[2] + (s16)t[3], y1 = y0 + (s16)t[1], y; u32 cw;
+    (void)pp;
     if (w <= 0) continue;
     if (x < 0) { w += x; x = 0; }
     if (x + w > XMAX) w = XMAX - x;
@@ -694,6 +786,8 @@ static void load_cram(void){                     /* in the vertical blank */
   ST[11]++;
 }
 
+/* the waits run from SDRAM: nothing touches the cartridge while the 68000 has it for the battery RAM */
+static HOT u32 wait_list(u16 lastid){ u32 lt; for (;;) { lt = R32(CT(&latest)); if (lt && (u16)(lt >> 16) != lastid) return lt; spin(); } }
 int m_main(void){
   u16 fs; u16 i; u16 y; u16 lastid = 0;
   u16 curloc = 0xFFFF, curfade = 0xFFFF;
@@ -718,8 +812,9 @@ int m_main(void){
     u32 lt; u16 b, n, ns, id, lf, m_len; u8 t0, t1, np;
     /* in play, the hidden buffer is erased as soon as the last swap has happened, before the next list is there */
     if (curloc != 0xFFFF && nrects[fs ^ 1]) { u8 e0; wait_fs(fs); e0 = wdt(); erase(fs ^ 1); e0 = (u8)(wdt() - e0); ST[21] += e0; if (e0 > ST[22]) ST[22] = e0; }
-    for (;;) { lt = R32(CT(&latest)); id = lt >> 16; if (lt && id != lastid) break; spin(); }   /* spin: some emulators stop an SH-2 that polls one
-                                                    address without a pause */
+    lt = wait_list(lastid); id = lt >> 16;       /* spin (in wait_list): PicoDrive puts an SH-2 to sleep that
+                                                    reads one SDRAM word again and again within 20 cycles, and once missed the write that should
+                                                    wake it: the game stood still */
     if (id != (u16)(lastid + 1) && lastid) ST[5]++;
     lastid = id;
     {
@@ -731,6 +826,7 @@ int m_main(void){
         for (i = 0; i < HDR; i++) cur[i] = s[i];
         list_build(s, &n, &ns);
         cur[1] = n; cur[2] = ns;                 /* what is drawn */
+        pic_need(cur + HDR, n);
         m = HDR + 3 * (n + ns);
       }
       m_len = m;
@@ -774,7 +870,7 @@ int m_main(void){
     if (nrects[b]) erase(b);                     /* a new location, or back from a screen: the whole buffer */
     { volatile job_t *j = (volatile job_t*)CT(&job); s16 ys = split_line(cur, n); u16 sq = j->seq + 1; u8 w0;
       if (sq == 0) sq = 1;
-      j->b = b; j->n = n; j->ns = ns; j->ysplit = (u16)ys; j->seq = sq;   /* seq last: the slave starts on it */
+      j->b = b; j->n = n; j->ns = ns; j->ysplit = (u16)ys; j->load = pload; j->seq = sq;   /* seq last: the slave starts on it */
       u8 d0 = wdt(); draw_items(cur, b, n, ns, Y0, ys, 0);
       w0 = wdt(); d0 = (u8)(w0 - d0); ST[23] += d0;
       while (R16(CT(&jdone)) != sq) spin();      /* the slave's lines */
@@ -817,10 +913,10 @@ static u16 kstep = KSTEP;
 #define TCR1    0xFFFFFF98
 #define CHCR1   0xFFFFFF9C
 #define DRCR1   0xFFFFFE72
-typedef struct { u32 acc, inc, end; const u8 *base; u16 mask, vol; u8 on, oneshot, shift, pad; } voice;
+typedef struct { u32 acc, inc, end; const u8 *base; u16 mask, vol; u8 on, oneshot; s16 k; } voice;
 static voice vc[8];
 static const u8 *docimg;
-static void snd_service(void);
+static HOT void snd_service(void);
 static u8 docbuf[65536] __attribute__((aligned(16)));   /* the current sound RAM image, built from the page pool */
 static void doc_build(u16 img){                  /* SDW(9): u32 images, u32 pool offset, 256 u16 page numbers per image, the pool */
   const u8 *blk = SD + SDW(9);
@@ -837,45 +933,50 @@ static void doc_build(u16 img){                  /* SDW(9): u32 images, u32 pool
   docimg = docbuf;
 }
 static u16 snd_loc = 0xFFFF;
-static u16 abuf[2][HALF] __attribute__((aligned(16)));
-static u16 afill[2];                             /* samples mixed into each half */
-static u16 aplay;                                /* the half the DMA is playing */
+/* The sound is mixed ahead: a ring of NH buffers, filled while the slave has nothing to draw (the 68000's part of the frame). While it
+   draws it only starts the next buffer in time, and mixes only if that one is not full yet. A new sound is heard up
+   to three buffers (17 ms) after its command. */
+#define NH 4
+static u16 abuf[NH][HALF] __attribute__((aligned(16)));
+static u16 afill[NH];                            /* samples mixed into each buffer */
+static u16 amix;                                 /* the buffer being mixed (never the playing one) */
+static u16 aplay;                                /* the buffer the DMA is playing */
 #define BLK 16
 static s32 mixbuf[BLK];
-static void mix_block(u16 *dst){                 /* BLK output samples; voice by voice, state in registers */
+static HOT void mix_block(u16 *dst){                 /* BLK output samples; voice by voice, state in registers */
   u16 i, v;
   for (i = 0; i < BLK; i++) mixbuf[i] = 0;
   for (v = 0; v < 8; v++) {
     voice *o = &vc[v];
-    u32 acc, inc, end; const u8 *base; u16 mask; s32 vol; u8 sh, one;
+    u32 acc, inc, end; const u8 *base; u16 mask; s32 vol; u8 one;
     if (!o->on) continue;
-    acc = o->acc; inc = o->inc; end = o->end; base = o->base; mask = o->mask; vol = o->vol; sh = o->shift; one = o->oneshot;
+    acc = o->acc; inc = o->inc; end = o->end; base = o->base; mask = o->mask; vol = o->vol; one = o->oneshot;
     for (i = 0; i < BLK; i++) {
-      u32 a = acc >> sh; u8 b;
+      u32 a = acc >> 16; u8 b;
       acc += inc;
       b = base[a & mask];
       if (b == 0) { o->on = 0; break; }
       mixbuf[i] += ((s32)b - 128) * vol;
       if (a >= end) {                            /* end of the table */
         if (one) { o->on = 0; break; }
-        acc -= (end + 1) << sh;
+        acc -= (end + 1) << 16;
       }
     }
     o->acc = acc;
   }
   for (i = 0; i < BLK; i++) {
-    s32 m = (mixbuf[i] >> 7) + PWM_CYCLE / 2;
+    s32 m = (s16)((u32)(mixbuf[i] << 9) >> 16) + PWM_CYCLE / 2;   /* / 128; no variable shifts here: the compiler's helpers for them are in the cartridge */
     if (m < 1) m = 1;
     if (m > PWM_CYCLE - 2) m = PWM_CYCLE - 2;
     dst[i] = (u16)m;
   }
-  { u16 m = 0; for (v = 0; v < 8; v++) if (vc[v].on) m |= 1 << v; R16(COMM6) = m; }
+  { u16 m = 0, q = 1; for (v = 0; v < 8; v++, q += q) if (vc[v].on) m |= q; R16(COMM6) = m; }
 }
 
 /* PWM output by DMA: with RTP set in the PWM control register, every sample period raises DREQ1 and DMA channel 1
-   moves one word from the playing half buffer to the PWM mono register; the slave mixes the other half. When a half ends (TE), the
-   slave starts the other one, which it keeps mixed ahead; the PWM FIFO (3 samples) covers the switch. */
-static void dma_half(u16 h){
+   moves one word from the playing half buffer to the PWM mono register; the slave mixes the others. When one ends (TE), the
+   slave starts the next, which it keeps mixed ahead; the PWM FIFO (3 samples) covers the switch. */
+static HOT void dma_half(u16 h){
   R32(CHCR1) = 0;
   R32(SAR1) = CT(abuf[h]);
   R32(DAR1) = PWMMONO;
@@ -885,17 +986,27 @@ static void dma_half(u16 h){
   aplay = h;
 }
 /* a short counted delay for every wait loop: some emulators stop an SH-2 that reads the same register again and again. */
-static void spin(void){ u16 j; for (j = 0; j < 12; j++) __asm__ volatile ("nop"); }
-static void snd_service(void){                   /* called from every wait loop of the slave */
-  if (R32(CHCR1) & 2) {                          /* the playing half is done */
-    u16 o = aplay ^ 1;
+static HOT void spin(void){ u16 j; for (j = 0; j < 12; j++) __asm__ volatile ("nop"); }
+static HOT void snd_next(void){
+  if (R32(CHCR1) & 2) {                          /* the playing buffer is done */
+    u16 o = (aplay + 1) & (NH - 1);
     if (afill[o] == HALF) { afill[aplay] = 0; dma_half(o); ST[15] += HALF; }
-    else ST[17]++;                               /* the next half is not ready: late */
+    else ST[17]++;                               /* the next one is not ready: late */
   }
-  { u16 h = aplay ^ 1;
-    if (afill[h] < HALF) { mix_block(abuf[h] + afill[h]); afill[h] += BLK; } }
+}
+static HOT void snd_mix(void){                   /* one block into the ring, if there is room */
+  if (afill[amix] == HALF) { u16 h = (amix + 1) & (NH - 1); if (h == aplay) return; amix = h; }
+  mix_block(abuf[amix] + afill[amix]); afill[amix] += BLK;
+}
+static HOT void snd_service(void){ snd_next(); snd_mix(); }   /* called from every wait loop of the slave */
+static HOT void snd_draw(void){                  /* between the images it draws */
+  snd_next();
+  if (afill[(aplay + 1) & (NH - 1)] < HALF) snd_mix();
 }
 
+static void voice_freq(voice *o, u16 freq){     /* the table index is the upper word of acc: the step moved there by the voice's shift */
+  u32 q = (u32)freq * kstep; o->inc = o->k >= 0 ? q << o->k : q >> -o->k;
+}
 static void voice_start(u16 v, u16 page, u16 ctl, u16 freq, u16 tbl, u16 vol){
   voice *o = &vc[v];
   u16 size = (tbl >> 3) & 7, res = tbl & 7;
@@ -904,8 +1015,8 @@ static void voice_start(u16 v, u16 page, u16 ctl, u16 freq, u16 tbl, u16 vol){
   if (ctl & 1) return;                           /* halted */
   o->base = docimg + (((u32)page << 8) & wmask[size] & 0xFFFF);
   o->mask = (u16)((256u << size) - 1); o->end = (256u << size) - 1;
-  o->shift = (u8)(6 + 9 + res - size);
-  o->inc = (u32)freq * kstep; o->vol = vol; o->oneshot = ((ctl >> 1) & 3) == 1; o->acc = 0;
+  o->k = 16 - (6 + 9 + res - size); voice_freq(o, freq);
+  o->vol = vol; o->oneshot = ((ctl >> 1) & 3) == 1; o->acc = 0;
   o->on = 1; ST[14]++;
 }
 
@@ -941,7 +1052,7 @@ static void snd_list(const volatile u16 *s, u16 nwords){   /* the sound commands
     if (op == 1) voice_start(v, a >> 8, a & 0xFF, b, c >> 8, c & 0xFF);
     else if (op == 2) vc[v].on = 0;
     else if (op == 3) vc[v].vol = a & 0x1FF;       /* up to 511: the port's louder arrival voice */
-    else if (op == 4) vc[v].inc = (u32)a * kstep;
+    else if (op == 4) voice_freq(&vc[v], a);
     else if (op == 5) { u16 j; for (j = 0; j < 8; j++) vc[j].on = 0; }
     else ST[16]++;                               /* unknown command */
   }
@@ -959,7 +1070,7 @@ static void rx_done(void){                       /* a whole list is in the buffe
   rxk ^= 1;
   rxs = 2;
 }
-static void rx_poll(void){                       /* the receiver as a poll step (called while the slave draws too) */
+static HOT void rx_poll(void){                       /* the receiver as a poll step (called while the slave draws too) */
   u16 c = crd(COMM0);
   if (rxs == 0) {
     if (c == 0xF000) { rxs = 3; R16(COMM14) = 0xFFFC; return; }
@@ -988,25 +1099,26 @@ static void rx_poll(void){                       /* the receiver as a poll step 
   if ((rxs == 2 || rxs == 3) && c == 0) { rxs = 0; R16(COMM14) = 0; }
 }
 static u16 jlast;
-static void job_poll(void){
+static HOT void job_poll(void){
   volatile job_t *j = (volatile job_t*)CT(&job);
   u16 sq = j->seq; u8 t0;
   if (sq == jlast) return;
   jlast = sq;
   t0 = wdt(); pixc[1] = 0;
+  if (j->load) { R8(CCR) = 0; R8(CCR) = 0x11; }   /* off, then on and emptied */
   draw_items((const u16*)CT(cur), j->b, j->n, j->ns, (s16)j->ysplit, Y1, 1);
   ST[18] = (u8)(wdt() - t0); ST[25] += ST[18];
   R16(CT(&jdone)) = sq;
 }
 
+static HOT void s_loop(void){ for (;;) { snd_service(); spin(); rx_poll(); job_poll(); } }
 void s_main(void){
   u16 i;
   R16(COMM14) = 0;
   R32(DMAOR) = 1;
   for (i = 0; i < 8; i++) vc[i].on = 0;
   ST[16] = 0; ST[17] = 0;
-  for (i = 0; i < HALF; i++) { abuf[0][i] = PWM_CYCLE / 2; abuf[1][i] = PWM_CYCLE / 2; }
-  afill[0] = HALF; afill[1] = HALF;
+  { u16 h; for (h = 0; h < NH; h++) { for (i = 0; i < HALF; i++) abuf[h][i] = PWM_CYCLE / 2; afill[h] = HALF; } amix = NH - 1; }
   R16(PWMCYC) = PWM_CYCLE;
   R16(PWMCTL) = 0x0185;                          /* L and R on, DREQ1 every sample (TM 1, RTP) */
   dma_half(0);
@@ -1015,5 +1127,5 @@ void s_main(void){
   R16(0x2000402C) = 0x5244;                     /* COMM12 'RD': start-up cartridge reads done (the 68000's save waits for it) */
   R16(WTCSR) = 0xA500 | 0x20 | 6;                /* the slave's own watchdog as a timer (draw time stats) */
   rxk = 0; rxs = 0; jlast = R16(CT(&job.seq));
-  for (;;) { snd_service(); spin(); rx_poll(); job_poll(); }
+  s_loop();
 }

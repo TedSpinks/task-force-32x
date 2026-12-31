@@ -127,7 +127,7 @@ for (let loc = 0; loc < 20; loc++) {
   tab.push(u16([nc, R.C0, R.EE, R.BE, R.px, R.py, R.cam, (R.C0 >> 5) + 35, lev, loc, ...sl.slice(0, 3), ...thr, navy >>> 16, navy & 0xFFFF, R.ed, R.ex]));
   if (!loc) Object.assign(S, {pal0: u16(pal), grad_pal: u16(gp), sh_road: S.rr0, sh_navy: u32([navy]), m2_spal: u16(sp)});
   // the 32X side: 256 colours and the sky colour of each line
-  const P = new Array(256).fill(0), sk = new Map(); for (let i = 1; i < 16; i++) P[16 + i] = col32(c[i], 1); P[29] = col32(c[0], 1); P[32] = col32(c[4], 1); P[48] = col32(0x3A2, 1); P[49] = col32(0xFFF, 1); P[50] = col32(0, 1);
+  const P = new Array(256).fill(0), sk = new Map(); for (let i = 1; i < 16; i++) P[16 + i] = col32(c[i], 1); P[29] = col32(c[0], 1); P[32] = col32(c[4], 1); P[48] = col32(0x3A2, 1); P[49] = col32(0xFFF, 1); P[50] = col32(0, 1); [0x445, 0x778, 0x99A, 0xBBC, 0xDDD, 0xFFF, 0x889, 0x556].forEach((v, k) => P[51 + k] = col32(v, 1));
   const gr = range(224).map(y => { if (y < 12 || y >= 188) return 1; const v = D[y - 12][13]; if (!sk.has(v)) sk.set(v, 64 + sk.size); return sk.get(v); }); for (const [v, k] of sk) P[k] = col32(v, 0);
   SHL.push(u16(P), u8(gr)); }
 S.loc_tab = tab;
@@ -238,7 +238,77 @@ const SCO = [];
 // ---- our own boxes and words in the original's large font
 { const T = 1846, L = 1904, frame = (W, h) => { const a = pic(W, h, 34); fill(a, 0, 0, W, 1, 32); fill(a, 0, h - 1, W, 1, 32); fill(a, 0, 0, 1, h, 32); fill(a, W - 1, 0, 1, h, 32); return a; }, txt = (t, c) => { const a = pic(8 * t.length, 8); say(a, t, 0, 0, c); return a; };
   for (const [i, a] of [[T, frame(96, 48)], [T + 6, frame(96, 36)], [T + 7, frame(120, 48)], [T + 8, frame(120, 74)], [T + 9, txt('EXIT TO MENU', 32)], [T + 10, txt('EXIT TO MENU', 33)], [T + 11, txt('AREA PROGRESS', 32)], [T + 12, txt('WILL RESET', 32)], [T + 1, txt('PAUSED', 32)],
-    [L, frame(136, 30)], [L + 1, txt('LOG SAVED', 33)], [L + 2, txt('LOG NOT SAVED', 33)], [L + 3, txt('LATE FRAMES', 32)], [T + 2, txt('RESUME', 32)], [T + 3, txt('RESUME', 33)], [T + 4, txt('DROP OUT', 32)], [T + 5, txt('DROP OUT', 33)], ...range(10).map(d => [L + 4 + d, txt(String(d), 32)])]) im[i] = [a, 0, 0]; }
+    [L, frame(136, 30)], [L + 1, txt('LOG SAVED', 33)], [L + 2, txt('LOG NOT SAVED', 33)], [L + 3, txt('LATE FRAMES', 32)], [T + 2, txt('RESUME', 32)], [T + 3, txt('RESUME', 33)], [T + 4, txt('DROP OUT', 32)], [T + 5, txt('DROP OUT', 33)], ...range(10).map(d => [L + 4 + d, txt(String(d), 32)])]) im[i] = [a, 0, 0];
+  // the ammo drop's parachute, open, sinking onto the clip, on the ground: 1-8 are greys
+  const chutes = [
+    ['..............................................',
+     '.................555455544553.................',
+     '.............65666545665545655443.............',
+     '...........665666654666554366554452...........',
+     '.........6665666655566655435665533542.........',
+     '........666556666545666554446655434542........',
+     '......6666656666554666655443666543245432......',
+     '.....666664666665536666554335665542354432.....',
+     '....66666546666554466665543256655432454322....',
+     '....66666556666554466665543256655432354422....',
+     '...6666664565655544665334432465553322444322...',
+     '...6566654511114534611111132465111122444322...',
+     '..561146541111113341111111123411111114431122..',
+     '..551111431111111711111111117111111113111122..',
+     '..241111171111111711111111117111111171111122..',
+     '...7222117722111171111111111711112277112227...',
+     '...77..2117..22117712222221771122..7112..77...',
+     '....77..2277...22172......27122...7722..77....',
+     '.....7.....7.....27........72.....7.....7.....',
+     '......7....7......7........7......7....7......',
+     '......77....7.....7........7.....7....77......',
+     '.......7....7.....77......77.....7....7.......',
+     '........7....7.....7......7.....7....7........',
+     '........77...7.....7......7.....7...77........',
+     '.........77..77....7......7....77..77.........',
+     '..........7...7....7......7....7...7..........',
+     '..........77..77...7......7...77..77..........',
+     '...........77..7....7....7....7..77...........',
+     '............77.77...7....7...77.77............',
+     '.............7..7...7....7...7..7.............',
+     '.............77.77..7....7..77.77.............',
+     '..............7..7..7....7..7..7..............',
+     '...............7.77.77..77.77.7...............',
+     '................7.7..7..7..7.7................',
+     '................7777.7..7.7777................',
+     '.................7.7.7..7.7.7.................',
+     '.................777.7..7.777.................'],
+    ['..............................................',
+     '.................555455544553.................',
+     '.............65666545665545655443.............',
+     '...........665666654666554366554452...........',
+     '.........6665666655566655435665533542.........',
+     '........666556666545666554446655434542........',
+     '......6666656666554666655443666543245432......',
+     '.....666664666665536666554335665542354432.....',
+     '....66666546666554466665543256655432454322....',
+     '....66666556666554466665543256655432354422....',
+     '...6666664565655544665334432465553322444322...',
+     '...6566654511114534611111132465111122444322...',
+     '..561146541111113341111111123411111114431122..',
+     '..551111431111111111111111111111111113111122..',
+     '..241111111111111111111111111111111111111122..',
+     '...2222111122111111111111111111112211112222...',
+     '.......2112..22111112222221111122..2112.......',
+     '........22.....22112......21122.....22........',
+     '.................22........22.................'],
+    ['...................5545.....................',
+     '..........5....5555555555...................',
+     '........666555555555555555......5444........',
+     '......666655555555554655554555.5555554......',
+     '.....6665566665556545665555555555554444.....',
+     '....66556666556666546665546555554455554.....',
+     '...66566664456665545666655566555543455544...',
+     '..66566665666665553666665543565555434554433.',
+     '..65666554666655543666665543466655442344432.',
+     '56566554346665544336666554322455544422344322',
+     '33344221133332211113333321111122222111111111']];
+  chutes.forEach((rows, k) => { const a = pic(rows[0].length, rows.length); rows.forEach((r, y) => [...r].forEach((c, x) => { if (c !== '.') a.p[y * a.w + x] = 34 + +c; })); im[1918 + k] = [a, 0, 0]; }); }
 // ---- sounds: the sound chip's memory for every place in the game, as pages of 256 bytes
 const pages = [], pool = new Map(), stabs = [], smap = [];
 { const ptrs = b => { const o = []; let l = 0x10000; while (b + 2 * o.length < l) { const p = w(b + 2 * o.length); o.push(p); l = min(l, p); } return o; }, descs = l => ptrs(l).map(p => B2.subarray(p, p + 6)), seen = new Map();
@@ -315,8 +385,9 @@ let SCN, PICS;
 { const o = [[639, 5, 0], [639, 1, 1]]; let v = 0; for (let c = 0; c < 0xBD; c++) { const t = c ? Math.trunc(stepTime(c) + .5) - 3 : 755; v = min(max(v + sw(0x8698 + 2 * c), 0), 255); o.push([t, 3, v], [t, 4, min((c >> 1) + 15, 50)]); if (!c) for (let k = 0; k < 97; k++) o.push([755 + Math.trunc(k * .4375 + .4), 3, ++v]); if (blasts[c] !== undefined) o.push([t + 1, 1, blasts[c]]); }      // the title's sounds, $83F4-$84A9
   S.ts_ev = u16([...o.sort((p, q) => p[0] - q[0]), [1929, 5, 0]].flatMap(([t, c, x]) => [t, c << 8, x]).concat([0xFFFF, 0, 0])); }
 // ---- the SH-2 data
-const N = 1918, tb = new Uint8Array(16 * N), px8 = [], uniq = new Map(), at4 = []; let pn = 0;
-for (let i = 0; i < N; i++) { if (!im[i]) continue; const [a, x, y] = im[i], k = key(a.p) + ',' + a.w; if (!uniq.has(k)) { const W = a.w + 1 & ~1, o = new Uint8Array(W * a.h + 3 & ~3); for (let r = 0; r < a.h; r++) for (let c = 0; c < a.w; c++) { const v = a.p[r * a.w + c]; if (v !== 255) o[r * W + c] = 16 + v; } uniq.set(k, pn); pn += W * a.h; const z = -pn & 3; px8.push(o); pn += z; at4.push(z); }
+const N = 1921, tb = new Uint8Array(16 * N), px8 = [], uniq = new Map(), at4 = []; let pn = 0;
+for (let i = 0; i < N; i++) { if (!im[i]) continue; const [a, x, y] = im[i], k = key(a.p) + ',' + a.w; if (!uniq.has(k)) { const W = a.w + 3 & ~3, t = [], d = []; for (let r = 0; r < a.h; r++) { const o = new Array(W).fill(0); let f = W, l = -1; for (let c = 0; c < a.w; c++) { const v = a.p[r * a.w + c]; if (v !== 255) { o[c] = 16 + v; if (f > c) f = c; l = c; } } f = l < 0 ? 0 : f & ~3; t.push(d.length / 4 * 65536 + f); if (l >= 0) d.push(...o.slice(f, (l | 3) + 1)); } t.push(d.length / 4 * 65536);      // each row without its empty ends
+    const o = cat([u32(t), u8(d)]); uniq.set(k, [pn, o.length]); px8.push(o); pn += o.length; }
   tb.set(u16([a.w, a.h, x, y]), 16 * i); at4[i] = uniq.get(k); im[i].at = uniq.get(k); }
 const shp = []; for (const a of J[0x61CF]) { const l = []; for (let r = 0; r < 3; r++) { const c = cols(a, r, r + 1); if (c.length) l.push(r - 2, c[0], c.length, 0); } while (l.length < 16) l.push(0); shp.push(...l); } shp.push(0, -8, 16, 0, ...new Array(12).fill(0));
 S.h_shk = u16(range(17).flatMap(i => { const r = range(4).map(j => shp.slice(16 * i + 4 * j, 16 * i + 4 * j + 3)).filter(q => q[2]), l = [r.length, ...r.flat()]; while (l.length < 10) l.push(0); return l; }));      // the same shapes as the 68000 code reads them (hot.s)
@@ -324,7 +395,7 @@ const fadeT = range(9).flatMap(s => range(32).map(v => max(0, v - Math.round(s *
 const snd = cat([u32([pages.count, 8 + 512 * pages.count]), u16(stabs), ...pages]), E = new Uint8Array(0), blocks = [tb, u8(shp), cat(SHL), u8(fadeT), E, E, E, u8(smap), snd, SCN, HQ, CN, HS, PICS];
 const head = [0x54463332], body = []; let p = 60; for (const b of blocks) { const z = -p & 3; if (z) { body.push(new Uint8Array(z)); p += z; } head.push(p); body.push(b); p += b.length; } { const z = -p & 3; body.push(new Uint8Array(z)); p += z; }
 head[5] = 0x20; head[6] = p; head[7] = 20; const sh = cat([u32(head), ...body, ...px8]), so = head[10], dv = new DataView(sh.buffer); for (let i = 0; i < dv.getUint32(so); i++) dv.setUint32(so + 4 + 4 * i, dv.getUint32(so + 4 + 4 * i) + so);
-for (let i = 0; i < N; i++) if (im[i]) { dv.setUint32(head[1] + 16 * i + 8, p + im[i].at); dv.setUint32(head[1] + 16 * i + 12, p + im[i].at); }
+for (let i = 0; i < N; i++) if (im[i]) { dv.setUint32(head[1] + 16 * i + 8, p + im[i].at[0]); dv.setUint32(head[1] + 16 * i + 12, im[i].at[1]); }
 return {sym: S, sh, T0}; }
 
 function build(F, engine, L) {                                         // our engine with every blank filled in

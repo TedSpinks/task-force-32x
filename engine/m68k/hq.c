@@ -377,7 +377,7 @@ static void new_game(void){                                /* $41B5 game start: 
   V16(HQ_RA) = (V16(VBL) + V16(RNG)) & 0x1FE;
   V16(LEHP) = 4280;
   for (k = 0; k < 6; k++) V8(SCD + k) = 0;                 /* $4421 / $E72B: the score of a new game */
-  V16(SCORE) = 0;
+  V16(SCORE) = 0; hud_score();                              /* (an attract demo's score stayed on the panel until the first points) */
   p2_newgame(V16(0xFF412A));                                /* agents.c: DUAL AGENT MISSION = both playing (MODE2P, attract.c) */
   V16(WINIT) = 0;                                           /* the pistol only (game.c, at the first area): the weapons of a game left with EXIT TO MENU or DROP OUT, or of an attract demo, stayed */
   hq_enter();

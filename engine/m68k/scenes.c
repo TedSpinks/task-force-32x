@@ -169,6 +169,7 @@ static void fl_frame(void){
 static void fl_start(u16 sc){
   V32(0xFF0F78) = (u32)sc_tab;
   V16(FL_SC) = sc; V16(FL_HL) = 700;
+  if (sc == 0 || sc == 3) snd_halt_all();                   /* $4264 / $4273: death and win stop every voice */
   if (sc == 1) V16(FL_HL) = 316;
   if (sc == 2) V16(FL_HL) = 900;
   if (sc == 3) V16(FL_HL) = 0x7FFF;                        /* until a button */

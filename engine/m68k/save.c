@@ -12,8 +12,9 @@
  *    players and each one's status. Cleared at the game's end (mission failed, win). RESUME MISSION loads it and starts the saved area
  *    (or HQ / the final mission screen) with the agent whose pad pressed it; the other one can join with START; one who was GAME OVER stays out and
  *    cannot press it, nor can player 2 on a save he never joined (sv_who).
- *  - Ammo box: when every player in the game has no ammo left in any weapon, one ammo box (pickup kind 6, as an enemy's ammo
- *    drop: 50 for the pistol or the machine gun) falls in near the area's exit, once per area; it is kept off screen until taken. */
+ *  - Ammo: SEGA 32X rules: every area starts with a full pistol or machine gun (am_refill), and when every
+ *    agent in play has no ammo left in any weapon, his panel counts down 15 seconds and a clip per agent (pickup kind 6: 50 for the pistol
+ *    or the machine gun) comes down by parachute beside him; again as often as needed. Ammo found meanwhile calls it off. */
 extern const unsigned char *const hp2_tab[1];   /* pointers/gptr_hp2.c: the tiles of tables/hudagent2.c */
 #define P2_SH  0xFF4130     /* player 2 panel text shown (0xFFFF none yet) */
 #define P2_NOW 0xFF4132     /* text to show */
@@ -22,8 +23,10 @@ extern const unsigned char *const hp2_tab[1];   /* pointers/gptr_hp2.c: the tile
 #define SVB    0xFF4300     /* the save's 40 bytes */
 #define SVN    64
 #define SVB_HL 17           /* player 1's health in it (player 2's 16 further) */
-#define AMB    0xFF413A     /* 1 = this area's ammo box was given (restart clears it) */
-#define AMBK   0xFF413C     /* its pickup slot while it waits (0xFFFF none): kept when off screen */
+#define AMT    0xFF413A     /* the ammo drop: seconds to go (0 none asked for) */
+#define AMQ    0xFF4490     /* and frames of this second */
+#define AMK    0xFF413C     /* the pickup slots with a dropped clip nobody has taken yet, a bit each */
+#define AMF    0xFF4480     /* 2 clips on their way, 8 bytes each: 0 none / 1 falling / 2.. the parachute on the ground (frames left + 1), height x 4, x, y */
 #define HP2T   0x500        /* VRAM tile of the panel's 32 cells */
 
 /* ---- player 2's panel ---- */
@@ -104,6 +107,7 @@ static void sv_hq(u16 m){                            /* a city was finished: m 0
                                                         come out the same on RESUME (they follow the saved HQ random index) */
   sv_fill(); V8(SVB + 0) = (u8)m; sv_io(1);
 }
+static void am_refill(void);
 static void sv_areaend(void){                        /* the exit is reached (first frame of the fade): what RESUME needs is saved now, not
                                                         after COMM-NET: the next area's number, or the finished city and HQ / the final mission screen */
   u16 c = hc_city[V16(CURLOC)], k = V16(CURLOC) + 1, last = 0, p;
@@ -112,6 +116,7 @@ static void sv_areaend(void){                        /* the exit is reached (fir
   if (last && c >= 5) return;                         /* the game is won: city_done clears the save */
   for (p = 0; p < 2; p++) { if (p && V16(0xFF4140) == 0) break; p2_to(p); sc_add(); }   /* points still pending go into the totals: the next area's start clears them */
   p2_to(0);
+  am_refill();                                        /* the next area's start does it too: the same save there */
   sv_fill();
   V8(SVB + 0) = (u8)k;
   if (last) {                                         /* as city_done */
@@ -250,24 +255,126 @@ static void ps_draw(void){                           /* the box: x 80-175, lines
   dl_top(TXI + 0, 80, 76);
 }
 
-/* ---- the ammo box ---- */
-static void am_check(void){
-  u16 s, k;
-  if (V16(AMBK) != 0xFFFF) {                          /* taken (flying off) or gone: no longer kept */
-    k = V16(AMBK);
-    if (PW(k, 0) == 0xFFFF) V16(AMBK) = 0xFFFF; else if (PW(k, 14) == 2) V16(AMBK) = 0xFFFF;
+/* ---- the ammo drop ---- */
+#define CHI    1918         /* the parachute: open (46 x 37), sinking (its canopy alone, 19 lines), on the ground (44 x 11) */
+#define AMW(i,o) V16(AMF + 8*(i) + (o))
+static void am_clear(void){ u16 i; V16(AMT) = 0; V16(AMK) = 0; for (i = 0; i < 16; i += 2) V16(AMF + i) = 0; }   /* an area starts */
+static void am_refill(void){                          /* an area starts, or its predecessor's end is saved: a full pistol or machine gun, both agents (SEGA 32X rules) */
+  u16 p, s;
+  if (V16(HITRULE)) return;
+  for (p = 0; p < 2; p++) {
+    p2_to(p);
+    for (s = 0; s < 6; s++) { if (V16(WSLOT + 2*s) < 2) V16(WAMMO + 2*s) = 100; }
   }
-  if (V16(AMB)) return;
-  if (V16(DEAD)) return;
-  if (V16(LEST) >= 3) return;
-  for (s = 0; s < 6; s++) { if (V16(WSLOT + 2*s) != 0xFFFF) { if (V16(WAMMO + 2*s)) return; } }
-  if (V16(0xFF4140) == 1) { for (s = 0; s < 6; s++) { if (V16(P2A(28) + 2*s) != 0xFFFF) { if (V16(P2A(40) + 2*s)) return; } } }   /* player 2 too */
-  for (k = 0; k < PKN; k++) { if (PW(k, 0) == 0xFFFF) break; }
-  if (k >= PKN) return;
-  { short ex = (short)LW(19), x;
-    if (ex < (short)(LW(1) >> 1)) x = ex + 40; else x = ex - 40;    /* inside the area from its exit */
-    if (x < 8) x = 8;
-    short y = (short)(((short)pk_top(x) + (short)LW(2)) >> 1);
-    pk_spawn(6, x, 60, y); }
-  if (PW(k, 0) != 0xFFFF) { V16(AMB) = 1; V16(AMBK) = k; }
+  p2_to(0);
+}
+/* the countdown's letters in the style of the panel's small font (4 lines): width, then a row a byte (bit 7 left) */
+static const char am_ch[] = "OUTFAMDRPINCG1234567890";
+static const u8 am_gl[23][5] = {
+{3,0xE0,0xA0,0xA0,0xE0}, {3,0xA0,0xA0,0xA0,0xE0}, {3,0xE0,0x40,0x40,0x40}, {3,0xE0,0x80,0xC0,0x80}, {3,0xE0,0xA0,0xE0,0xA0},
+{5,0x88,0xD8,0xA8,0x88}, {3,0xC0,0xA0,0xA0,0xC0}, {3,0xE0,0xA0,0xC0,0xA0}, {3,0xE0,0xA0,0xE0,0x80}, {1,0x80,0x80,0x80,0x80},
+{4,0x90,0xD0,0xB0,0x90}, {3,0xE0,0x80,0x80,0xE0}, {3,0xE0,0x80,0xA0,0xE0}, {2,0xC0,0x40,0x40,0x40}, {3,0xC0,0x20,0x40,0xE0},
+{3,0xE0,0x60,0x20,0xE0}, {3,0xA0,0xA0,0xE0,0x20}, {3,0xE0,0xC0,0x20,0xC0}, {3,0x80,0xE0,0xA0,0xE0}, {3,0xE0,0x20,0x40,0x40},
+{3,0xE0,0xE0,0xA0,0xE0}, {3,0xE0,0xA0,0xE0,0x20}, {3,0xE0,0xA0,0xA0,0xE0}};
+static void am_line(u16 l, const char *t){            /* line l of the panel text of the agent in place */
+  u8 b[4 * 7 + 4]; u16 x = 0, k, r, c;
+  for (k = 0; k < sizeof b; k++) b[k] = 0;
+  for (; *t; t++) {
+    if (*t == ' ') { x += 3; continue; }
+    for (k = 0; k < 22; k++) if (am_ch[k] == *t) break;
+    for (r = 0; r < 4; r++) for (c = 0; c < am_gl[k][0]; c++) if (am_gl[k][1 + r] & (0x80 >> c)) b[r * 7 + ((x + c) >> 3)] |= 0x80 >> ((x + c) & 7);
+    x += am_gl[k][0] + 1;
+  }
+  if (V16(0xFF4144)) p2_tmark(6, 56, 2 + 5*l, 5 + 5*l);
+  ((fn7y)(hot_code + 4*19))((u32)HTB, (u32)b, 0, 56, 6, (u32)(102 + 5*l), 4);
+  hud_tdirty();
+}
+static void am_text(u16 what){                        /* both panels: 1 the whole countdown, 2 its number, 3 INCOMING, 0 cleared */
+  u16 p; char n[6];
+  { u16 s = V16(AMT), d = 0; while (s >= 10) { s -= 10; d++; }
+    n[0] = 'I'; n[1] = 'N'; n[2] = ' '; p = 3; if (d) n[p++] = '0' + d; n[p++] = '0' + s; n[p] = 0; }
+  for (p = 0; p < 2; p++) {
+    if (what) { if (p_alive(p) == 0) continue; }
+    p2_to(p);
+    if (what == 0) { if (V16(HTID) == 100) { hud_clear(); V16(HTID) = 0xFFFF; hud_tdirty(); } }
+    else {
+      if (V16(HTID) != 100 || what == 1) { hud_clear(); am_line(0, "OUT OF AMMO"); am_line(1, "AMMO DROP"); }
+      V16(HTID) = 100; V16(HTPH) = 2; V16(HTPEND) = 0xFFFF; V16(HCX) = 0xFFFF;
+      am_line(2, what == 3 ? "INCOMING" : n);
+    }
+  }
+  p2_to(0);
+}
+static u16 am_empty(void){                            /* every agent in play is out of ammo in every weapon */
+  u16 p, s, n = 0, e = 1;
+  for (p = 0; p < 2; p++) {
+    if (p_alive(p) == 0) continue;
+    n++; p2_to(p);
+    for (s = 0; s < 6; s++) { if (V16(WSLOT + 2*s) != 0xFFFF) { if (V16(WAMMO + 2*s)) e = 0; } }
+  }
+  p2_to(0);
+  return n ? e : 0;
+}
+static void am_launch(void){                          /* a clip per agent, 24 units (48 pixels) beside him where fewer enemies are, on the screen */
+  short cb = (short)(S32(CAM) >> 16), ox = -999; u16 p, e;
+  for (p = 0; p < 2; p++) {
+    short x, y, x0, t, l = 0;
+    if (p_alive(p) == 0) continue;
+    p2_to(p); x0 = (short)(S32(XP) >> 16); y = (short)(S32(YP) >> 16); p2_to(0);
+    for (e = 0; e < 8; e++) { if (EW(e, E_ACT)) { if ((short)(EL(e, E_X) >> 16) < x0) l++; else l--; } }
+    x = x0 + (l > 0 ? 24 : -24);
+    if (x < cb + 6) x = x0 + 24;
+    if (x > cb + 106) x = x0 - 24;
+    t = x - ox; if (t < 0) t = -t;
+    if (t < 12) { x += 18; if (x > cb + 106) x -= 36; }     /* not on top of the other one */
+    ox = x;
+    t = (short)pk_top(x) + 1; if (y < t) y = t; if (y > (short)LW(2)) y = (short)LW(2);
+    AMW(p, 0) = 1; AMW(p, 2) = (u16)((y + 14) << 2); AMW(p, 4) = (u16)x; AMW(p, 6) = (u16)y;
+  }
+}
+static void am_check(void){                           /* once a frame */
+  u16 k, i, fall = 0;
+  if (V16(PAUSE)) return;
+  if (V16(HITRULE)) return;                           /* APPLE IIGS rules: as the original, no drop */
+  if (V16(AMK)) for (k = 0; k < PKN; k++) {           /* taken or gone (off the screen) */
+    if (V16(AMK) & (1 << k)) { if (PW(k, 0) != 6 || PW(k, 14) == 2) V16(AMK) = V16(AMK) & ~(1 << k); } }
+  for (i = 0; i < 2; i++) {
+    if (AMW(i, 0) == 0) continue;
+    if (AMW(i, 0) > 1) { AMW(i, 0) = AMW(i, 0) - 1; if (AMW(i, 0) == 1) AMW(i, 0) = 0; continue; }
+    fall = 1;
+    if (AMW(i, 2) > 19 * 4 + 5) { AMW(i, 2) = AMW(i, 2) - 5; continue; }
+    for (k = 0; k < PKN; k++) { if (PW(k, 0) == 0xFFFF) break; }
+    if (k >= PKN) continue;                           /* no free slot: next frame */
+    PW(k, 0) = 6; PW(k, 2) = AMW(i, 4); PW(k, 4) = 19; PW(k, 6) = AMW(i, 6); PW(k, 8) = 0; PW(k, 10) = 0; PW(k, 12) = 0; PW(k, 14) = 0;
+    V16(PKC) = V16(PKC) + 1; V16(AMK) = V16(AMK) | (1 << k); AMW(i, 0) = 70;
+  }
+  if (V16(LEST) >= 3 || am_empty() == 0) { V16(AMT) = 0; am_text(0); return; }
+  if (fall) return;
+  if (V16(AMK)) { am_text(0); return; }               /* it lies there */
+  if (V16(AMT) == 0) { V16(AMT) = 15; V16(AMQ) = 60; am_text(1); return; }
+  V16(AMQ) = V16(AMQ) - 1;
+  if (V16(AMQ)) return;
+  V16(AMQ) = 60; V16(AMT) = V16(AMT) - 1;
+  if (V16(AMT) == 0) { am_launch(); am_text(3); return; }
+  am_text(2);
+}
+static void am_draw(void){                            /* the falling clips and their parachutes, before (behind) the pickups */
+  static const s8 sway[16] = {0, 1, 2, 3, 3, 3, 2, 1, 0, -1, -2, -3, -3, -3, -2, -1};
+  u16 i;
+  for (i = 0; i < 2; i++) {
+    short x, y, z, s;
+    if (AMW(i, 0) == 0) continue;
+    x = (short)(AMW(i, 4) << 1) - (short)V16(FXCX); y = (short)AMW(i, 6);
+    if (x < -40 || x > 256) continue;
+    if (AMW(i, 0) > 1) {                              /* landed: the canopy sinks behind the clip in 10 frames, then lies there */
+      s = 70 - (short)AMW(i, 0);
+      if (s < 10) dl_img(CHI + 1, x + 20 - 23, 12 + y + 13 - 19 - 36 + s + s, y);
+      else dl_img(CHI + 2, x + 20 - 22, 12 + y + 1 - 11, y);
+      continue; }
+    z = (short)(AMW(i, 2) >> 2);
+    sh_push(x + 19 - 34, y, 0x10);
+    x += sway[(AMW(i, 2) >> 5) & 15];
+    dl_img(CHI, x + 20 - 23, 12 + y - z + 13 - 36, y);
+    dl_img(FXI + 64 + 6, x, 12 + y - z, y);
+  }
 }

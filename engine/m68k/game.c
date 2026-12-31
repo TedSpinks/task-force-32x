@@ -18,7 +18,7 @@ static u16 vlev(void){ return (u16)((diffd() << 2) + LW(8)); }
 static const u8 AIP[57] = AITAB;   /* $128F: P(op 1/2) %, P(op 3/4) %, max shots; [d][AI class], then location 19 */
 static u16 aip(u16 ac, u16 k){ u16 i = (u16)(diffd() * 9 + ac * 3 + k); if (ac > 2) i = (u16)(diffd() * 9 + k); if (LW(9) == 19) i = (u16)(54 + k); return AIP[i]; }
 static const u8 QB[6] = DISK(0x1259);                                   /* $1259 quota base */
-static u16 ps_input(u16 pad, u16 ed); static void hp2_frame(void); static void hp2_vint(void); static void am_check(void);   /* save.c */
+static u16 ps_input(u16 pad, u16 ed); static void hp2_frame(void); static void hp2_vint(void); static void am_check(void); static void am_clear(void);   /* save.c */
 static void kd_stagger(void); static void kd_throw(u16 idx, short d); static u16 kd_safe(void);   /* game.c */
 static void sv_areaend(void);
 /* ---- player, enemies with the game's scripts, AI ops, spawning, shots, hits and deaths,
@@ -1060,6 +1060,7 @@ static void hud_clear(void){
 }
 static void hud_text(u16 id){                                 /* HUD message $01nn ($CD2F); waits while another text is being typed */
   if (id == V16(HTID)) return;                                /* the same text: dropped ($CA0B) */
+  if (V16(HTID) == 100) return;                               /* the ammo drop's countdown stays (save.c) */
   if (V16(HTPH) < 2) { if (V16(HTID) != 0xFFFF) { V16(HTPEND) = id; return; } }
   hud_clear();
   V16(HTID) = id; V16(HTPOS) = 0; V16(HTPH) = 0; V16(HTT) = 0;
@@ -1351,7 +1352,6 @@ static void pk_tick(long cam, u16 ph){
     short sx = (short)PW(k, 2) - cb;
     if (sx >= -20) { if (sx < 128) continue; }
     if (PW(k, 14) != 2) { if (sx >= -84) { if (sx < 192) continue; } }
-    if (k == V16(0xFF413C)) continue;                       /* the ammo box waits off screen (save.c) */
     PW(k, 0) = 0xFFFF; V16(PKC) = V16(PKC) - 1;
   }
   pk_collect(cam, ph);                                       /* player 1 (player 2: agents.c) */
@@ -1793,7 +1793,7 @@ static void death_frame(void){
 
 static void restart(void){
   u16 j;
-  V16(0xFF413A) = 0; V16(0xFF413C) = 0xFFFF;                /* the ammo box (save.c) */
+  am_clear();                                                /* the ammo drop (save.c) */
   for (j = 0; j < 8; j++) { EW(j, E_ACT) = 0; V16(EBUL + 16*j + 8) = 0; }
   for (j = 0; j < 4; j++) V16(BUL + 12*j + 8) = 0;
   V16(ORDV) = 0; V16(HEALTH) = 4280; V16(HSHOW) = 4280; hud_set(4280); V16(KILLS) = 0; V16(SCORE) = 0; V16(DEAD) = 0; V16(SPTIME) = 4; V16(SPN2) = 0; V16(QUOTA) = LW(7) - 35 + QB[diffd()];   /* $1259[d] */
@@ -1842,7 +1842,7 @@ static void frame_logic(void){
     if (V16(PAUSE) == 0) p2_joincheck(rd_pad2());           /* pad 2 START joins (agents.c) */
     if (V16(HEALTH) == 0) { V16(KMODE) = 0; V16(DEAD) = 1; V16(DTIME) = 0; V16(DSUB) = 0; V16(DTK) = 0; V16(PAUSE) = 0; }   /* knocked down; the game goes on */
   }
-  am_check();                                                /* the ammo box (save.c) */
+  am_check();                                                /* the ammo drop (save.c) */
   hp2_frame();                                               /* player 2 panel text (save.c) */
   build_frame();
 }

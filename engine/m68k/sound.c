@@ -62,7 +62,7 @@ static u16 snd_lplay(u16 i){                                 /* $908E: Y = sound
 static void snd_stop(u16 v){ if (v < 8) sq_put(0x200 | v, 0, 0, 0); }          /* $8F47 */
 static void snd_vol(u16 v, u16 y){ if (v < 8) sq_put(0x300 | v, y & 0xFF, 0, 0); }   /* $8F5C */
 static void snd_freq(u16 v, u16 y){ if (v < 8) sq_put(0x400 | v, y & 0xFF, 0, 0); }  /* $8F6C */
-static void snd_halt_all(void){ sq_put(0x500, 0, 0, 0); }   /* $8F28: every voice */
+static void snd_halt_all(void){ V16(SQN) = 0; sq_put(0x500, 0, 0, 0); }   /* what still waits would be stopped with the rest; a full queue must not drop this */   /* $8F28: every voice */
 static u16 snd_flush(u32 a){                                 /* into the draw list at a: count, commands; returns the words written */
   u16 n = V16(SQN), i;
   V16(a) = n;

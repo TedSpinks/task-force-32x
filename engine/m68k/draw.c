@@ -107,7 +107,7 @@ extern const void *const arm_tab[4];
      COMM14, written by the slave only: 0 idle; $FFFF its DMA is ready; $FFFE not all arrived; $FFFC given up.
    A register that the other side is writing just now can read wrong on a real 32X, so the word count is read until two reads agree. If a
    transfer ever stops, both sides are reset and the same list is sent again, up to 3 times; then the game stops with an error (lk_page). */
-#define GAME_VERSION "1.0.6"  /* the same as in the file VERSION */
+#define GAME_VERSION "1.0.7"  /* the same as in the file VERSION */
 #define LK_N   0xFF4400     /* 32 bits: lists sent */
 #define LK_R   0xFF4404     /* resends that helped */
 #define LK_ROW 0xFF4406     /* tries of this list that failed */
@@ -274,6 +274,7 @@ static void send_list(u16 n){ V16(DLP) = 0; send_at(DL, n); rx_end(1); }   /* a 
 #define PBI2  1870          /* player 2's bodies */
 #define PTI2  1898          /* player 2 thrown frames 28-33 */
 static void p2_draw(long cam);                              /* agents.c */
+static void am_draw(void);                                  /* save.c */
 static void dl_player(long cam, u16 p2){                   /* the agent whose fields are in place: shadow, then body / arm (p2: Dvorak's images) */
   u16 k = V16(CURK), fire = V16(FIRET), fs = 0;
   if (fire > 0) { if (fire > 7) fs = 1; else fs = 2; }
@@ -330,6 +331,7 @@ static void build_frame(void){
   p2_draw(cam);                                             /* the agents (agents.c), then the enemies from slot 7 down ($4F8B) */
   /* then, in the original's order, the enemies from slot 7 down ($4F8B), the objects, the shots, the effects and the pickups: their
      fields go to the SH-2 as they are (the raw block, drawlist.c dlf_raw) and it makes their images and shadows. */
+  am_draw();                                                /* the ammo drop (save.c) */
   u16 npre;
   npre = (u16)(V32(DIP) - DLB) >> 3;
   V32(DIP) = (u32)dlf_raw((u16*)V32(DIP), cam);
