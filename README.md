@@ -52,7 +52,7 @@ d4f10aa0edd24eb2e03fe75567915157
 
 ### Testing
 
-Task Force 32X has been tested in three emulators: PicoDrive (RetroArch), ares and jgenesis. The port was developed with real hardware in mind and follows the documented rules for things like saving to the cartridge, but I haven't tested it on an actual Sega 32X.
+Task Force 32X has been tested in three emulators: PicoDrive (RetroArch), ares and jgenesis. The port was developed with real hardware in mind and follows the documented rules for things like saving to the cartridge. [Rodrigo Retro](https://www.youtube.com/@RodRetro) has also run it on a real console, a Mega Drive 3 with a 32X and a flash cartridge. His testing helped me get the game working on real hardware. Thank you, Rodrigo!
 
 ## How the build works
 
