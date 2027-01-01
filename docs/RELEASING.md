@@ -40,9 +40,7 @@ The build must come out the same with the packages of Ubuntu 24.04. If a package
 
 1. Push to `main`. The Build workflow builds the page and makes a **draft** release with it.
 2. Open the Releases page, download the ZIP from the draft, build a ROM with it, compare the MD5.
-3. Publish the draft. The Website workflow then puts the same page on GitHub Pages.
-
-Once, before the first release: in the repository's settings, under Pages, set the source to "GitHub Actions".
+3. Publish the draft.
 
 ## Other builds
 

@@ -117,9 +117,8 @@ jobs:
           cp "build/Task Force 32X builder.html" README.md SECRETS.txt LICENSE "dist/$name/"
           cp -r THIRD_PARTY "dist/$name/"
           (cd dist && zip -qr -X "$name.zip" "$name")
-          cp "build/Task Force 32X builder.html" dist/builder.html
           cat > notes.md <<EOF
-          Download \`$name.zip\`, unzip it, open \`Task Force 32X builder.html\` in your browser and choose your two disk images. The page is also on this repository's website.
+          Download \`$name.zip\`, unzip it, open \`Task Force 32X builder.html\` in your browser and choose your two disk images.
           EOF
-          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "$VERSION - Task Force 32X" --notes-file notes.md "dist/$name.zip" dist/builder.html
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "$VERSION - Task Force 32X" --notes-file notes.md "dist/$name.zip"
           echo "Draft release $tag created: open the Releases page, check it and publish it." >> "$GITHUB_STEP_SUMMARY"

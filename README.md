@@ -32,10 +32,10 @@ The result is a rock solid 60 FPS, with all the chaos of the original intact.
 
 ## Build your ROM
 
-There's nothing to install. Open the [online builder](https://tedspinks.github.io/task-force-32x/) in your browser, or download the latest ZIP from this repository's Releases page and open the included `Task Force 32X builder.html` file. Both versions work the same way: select your two disk images, and the page builds the ROM right in your browser. All processing happens locally on your computer, so the online version doesn't upload your disk images anywhere. The offline version doesn't need an internet connection.
+There's nothing to install. Download the latest ZIP from the [Releases page](https://github.com/TedSpinks/task-force-32x/releases/latest), unzip it, and open the included `Task Force 32X builder.html` file in your browser. Select your two disk images, and the page builds the ROM right there. All processing happens locally on your computer, so your disk images aren't uploaded anywhere and you don't need an internet connection.
 
 1. You need both *Task Force* disk images in `.2mg`, `.po` or `.woz` format. If they're in a `.zip` file, unpack it first.
-2. Open the [online builder](https://tedspinks.github.io/task-force-32x/), or open `Task Force 32X builder.html` from the ZIP.
+2. Open `Task Force 32X builder.html` from the release ZIP.
 3. Choose both disk images, either together or one at a time.
 4. Press **Save Task Force 32X.32x**.
 5. Load the ROM in an emulator with 32X support, such as ares or RetroArch with the PicoDrive core.
